@@ -39,6 +39,11 @@ for (const [name, config, file] of [
   })
 }
 
+test('node: глобальные переменные Node в .mjs не считаются неопределёнными', async () => {
+  const code = `export const argv = process.argv\n`
+  assert.deepEqual(await lint(node, code, 'bin/cli.mjs'), [])
+})
+
 test('next: вложенные JSX-фрагменты не роняют indent', async () => {
   const code = `export function A() {\n  return (\n    <>\n      <>\n        <div />\n      </>\n    </>\n  )\n}\n`
   assert.deepEqual(await lint(next, code, 'src/a.tsx'), [])

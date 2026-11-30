@@ -1,0 +1,28 @@
+{
+  "name": "@vitgarden-dev/release",
+  "version": "1.0.0",
+  "description": "Выпуск сервиса VitGarden: версия, CHANGELOG, релизный коммит и тег",
+  "type": "module",
+  "bin": {
+    "vg-release": "./bin/vg-release.mjs"
+  },
+  "files": [
+    "bin",
+    "lib"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VitGarden/vitgarden-kit.git",
+    "directory": "packages/release"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
