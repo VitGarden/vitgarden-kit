@@ -19,7 +19,8 @@ export const conventions = {
       'warn',
       {
         groups: [
-          [`^node:`, `^(${builtinModules.join('|')})(/|$)`],
+          // \u0000 — так simple-import-sort помечает `import type`.
+          [`^node:`, `^(${builtinModules.join('|')})(/.*)?\\u0000?$`],
           ['^react', '^redux', '^@?\\w'],
           ['^@/'],
           ['^#'],
@@ -30,11 +31,13 @@ export const conventions = {
       },
     ],
     // Ядровое indent переполняет стек на вложенных JSX-фрагментах; отступы в JSX ведёт Prettier.
+    // offsetTernaryExpressions — отступ внутри ветки тернарного оператора, как ставит Prettier.
     indent: [
       'error',
       2,
       {
         SwitchCase: 1,
+        offsetTernaryExpressions: true,
         ignoredNodes: [
           'JSXElement',
           'JSXElement > *',
