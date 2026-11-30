@@ -1,0 +1,23 @@
+{
+  "name": "@vitgarden/prettier-config",
+  "version": "1.0.0",
+  "description": "Prettier config for VitGarden projects",
+  "type": "module",
+  "exports": "./index.js",
+  "files": [
+    "index.js"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VitGarden/vitgarden-kit.git",
+    "directory": "packages/prettier-config"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "peerDependencies": {
+    "prettier": "^3"
+  }
+}

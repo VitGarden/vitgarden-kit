@@ -1,0 +1,18 @@
+{
+  "name": "@vitgarden/tsconfig",
+  "version": "1.0.0",
+  "description": "Base tsconfig for VitGarden projects",
+  "files": [
+    "base.json"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VitGarden/vitgarden-kit.git",
+    "directory": "packages/tsconfig"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
