@@ -1,5 +1,5 @@
 {
-  "name": "@vitgarden/prettier-config",
+  "name": "@vitgarden-dev/prettier-config",
   "version": "1.0.0",
   "description": "Prettier config for VitGarden projects",
   "type": "module",

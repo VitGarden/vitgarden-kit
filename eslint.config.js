@@ -1,3 +1,3 @@
-import node from '@vitgarden/eslint-config/node'
+import node from '@vitgarden-dev/eslint-config/node'
 
 export default [...node]

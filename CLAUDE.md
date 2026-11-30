@@ -1,6 +1,6 @@
 # vitgarden-kit
 
-Общее для проектов VitGarden: конфиги линтеров npm-пакетами `@vitgarden/*`. Сюда же
+Общее для проектов VitGarden: конфиги линтеров npm-пакетами `@vitgarden-dev/*`. Сюда же
 придут Claude-плагин с workflow-командами и общие GitHub actions.
 
 ## Почему так

@@ -1,5 +1,5 @@
 {
-  "name": "@vitgarden/eslint-config",
+  "name": "@vitgarden-dev/eslint-config",
   "version": "1.0.0",
   "description": "ESLint flat configs for VitGarden projects",
   "type": "module",

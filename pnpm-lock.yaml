@@ -14,10 +14,10 @@ importers:
       '@eslint/js':
         specifier: ^9.39.0
         version: 9.39.5
-      '@vitgarden/eslint-config':
+      '@vitgarden-dev/eslint-config':
         specifier: workspace:*
         version: link:packages/eslint-config
-      '@vitgarden/prettier-config':
+      '@vitgarden-dev/prettier-config':
         specifier: workspace:*
         version: link:packages/prettier-config
       eslint:

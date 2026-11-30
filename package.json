@@ -10,12 +10,12 @@
     "changeset": "changeset",
     "release": "changeset publish"
   },
-  "prettier": "@vitgarden/prettier-config",
+  "prettier": "@vitgarden-dev/prettier-config",
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "@eslint/js": "^9.39.0",
-    "@vitgarden/eslint-config": "workspace:*",
-    "@vitgarden/prettier-config": "workspace:*",
+    "@vitgarden-dev/eslint-config": "workspace:*",
+    "@vitgarden-dev/prettier-config": "workspace:*",
     "eslint": "^9.39.0",
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",

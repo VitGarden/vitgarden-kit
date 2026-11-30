@@ -1,5 +1,5 @@
 {
-  "name": "@vitgarden/tsconfig",
+  "name": "@vitgarden-dev/tsconfig",
   "version": "1.0.0",
   "description": "Base tsconfig for VitGarden projects",
   "files": [
