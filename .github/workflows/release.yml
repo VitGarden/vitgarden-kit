@@ -12,7 +12,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      # provenance на npm подписывается OIDC-токеном GitHub.
+      # Trusted publishing: npm принимает OIDC-токен этого воркфлоу вместо NPM_TOKEN.
       id-token: write
     steps:
       - uses: actions/checkout@v5
@@ -31,5 +31,3 @@ jobs:
           commit: 'Выпуск пакетов'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

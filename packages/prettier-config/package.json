@@ -14,8 +14,7 @@
     "directory": "packages/prettier-config"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "peerDependencies": {
     "prettier": "^3"
