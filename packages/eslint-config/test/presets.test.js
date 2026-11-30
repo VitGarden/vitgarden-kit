@@ -44,6 +44,24 @@ test('node: глобальные переменные Node в .mjs не счит
   assert.deepEqual(await lint(node, code, 'bin/cli.mjs'), [])
 })
 
+test('node: многострочный тернарный оператор в форме Prettier проходит indent', async () => {
+  const code = `export async function f(chosen: string[], q: (x: unknown) => Promise<unknown[]>) {
+  const targets = chosen.length
+    ? ((await q({
+        where: { id: 1 },
+      })) as string[])
+    : []
+  return targets
+}
+`
+  assert.deepEqual(await lint(node, code, 'src/a.ts'), [])
+})
+
+test('node: встроенный модуль в import type стоит в первой группе', async () => {
+  const code = `import type { Server } from 'http'\n\nimport express from 'express'\n\nexport const x: [Server | null, unknown] = [null, express]\n`
+  assert.deepEqual(await lint(node, code, 'src/a.ts'), [])
+})
+
 test('next: вложенные JSX-фрагменты не роняют indent', async () => {
   const code = `export function A() {\n  return (\n    <>\n      <>\n        <div />\n      </>\n    </>\n  )\n}\n`
   assert.deepEqual(await lint(next, code, 'src/a.tsx'), [])
