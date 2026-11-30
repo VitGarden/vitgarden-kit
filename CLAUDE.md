@@ -1,7 +1,7 @@
 # vitgarden-kit
 
-Общее для проектов VitGarden: конфиги линтеров npm-пакетами `@vitgarden-dev/*`. Сюда же
-придут Claude-плагин с workflow-командами и общие GitHub actions.
+Общее для проектов VitGarden: конфиги линтеров npm-пакетами `@vitgarden-dev/*` и плагин
+Claude Code `vitgarden` с workflow-командами задач. Сюда же придут общие GitHub actions.
 
 ## Почему так
 
@@ -19,6 +19,19 @@
   `import-x` — обычные зависимости.
 - **CI на `ubuntu-latest`, не на раннере организации:** у публичного репо PR из форка
   выполнил бы чужой код на общем раннере.
+
+## Плагин Claude Code
+
+- **Репозиторий — marketplace** (`.claude-plugin/marketplace.json`), плагин — `plugins/vitgarden`.
+  Проекты подключают его через `.claude/settings.json`, у себя держат только
+  `.claude/vg-project.md` по шаблону `plugins/vitgarden/templates/vg-project.md`.
+- **Проектное — только в `vg-project.md`.** Команды и скиллы ссылаются на его разделы по
+  заголовкам: переименовал раздел в шаблоне — поправь ссылки и все проекты.
+- **Скиллы и агенты зовутся с префиксом плагина**: `vitgarden:vg-verify`,
+  `subagent_type: vitgarden:vg-executor`. Без префикса Claude их не найдёт.
+- **Каждая правка плагина поднимает `version` в `plugin.json`**: Claude Code обновляет
+  установленный плагин, только когда версия сменилась.
+- Проверка: `claude plugin validate .` и `claude plugin validate plugins/vitgarden`.
 
 ## Изменения и релиз
 

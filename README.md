@@ -1,6 +1,26 @@
 # vitgarden-kit
 
-Общие конфиги проектов VitGarden.
+Общие конфиги и плагин Claude Code для проектов VitGarden.
+
+## Claude Code
+
+Плагин `vitgarden` — команды задач: `/vg-issue-create` → `/vg-issue-plan` → `/vg-issue-develop`.
+Каждая печатает справку по `--help`.
+
+В проекте — `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "vitgarden": { "source": { "source": "github", "repo": "VitGarden/vitgarden-kit" } }
+  },
+  "enabledPlugins": { "vitgarden@vitgarden": true }
+}
+```
+
+и `.claude/vg-project.md` по [шаблону](plugins/vitgarden/templates/vg-project.md). Claude Code
+предложит поставить плагин при первом запуске в проекте; вручную —
+`/plugin install vitgarden@vitgarden`.
 
 ## Prettier
 

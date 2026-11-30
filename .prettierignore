@@ -1,2 +1,5 @@
 pnpm-lock.yaml
 CHANGELOG.md
+
+# Промпты Claude: таблицы и переносы выставлены руками, выравнивание Prettier раздувает диффы
+plugins/**/*.md

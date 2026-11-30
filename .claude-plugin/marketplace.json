@@ -1,0 +1,12 @@
+{
+  "name": "vitgarden",
+  "owner": { "name": "VitGarden" },
+  "metadata": { "description": "Общие плагины Claude Code для проектов VitGarden" },
+  "plugins": [
+    {
+      "name": "vitgarden",
+      "source": "./plugins/vitgarden",
+      "description": "Workflow-команды задач VitGarden: /vg-issue-create, /vg-issue-plan, /vg-issue-develop"
+    }
+  ]
+}
