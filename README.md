@@ -4,7 +4,8 @@
 
 ## Claude Code
 
-Плагин `vitgarden` — команды задач: `/vg-issue-create` → `/vg-issue-plan` → `/vg-issue-develop`.
+Плагин `vitgarden` — команды задач: `/vg-issue-create` → `/vg-issue-plan` → `/vg-issue-develop`,
+и выпуск: `/vg-release-cut`.
 Каждая печатает справку по `--help`.
 
 В проекте — `.claude/settings.json`:
@@ -21,6 +22,19 @@
 и `.claude/vg-project.md` по [шаблону](plugins/vitgarden/templates/vg-project.md). Claude Code
 предложит поставить плагин при первом запуске в проекте; вручную —
 `/plugin install vitgarden@vitgarden`.
+
+## Выпуск
+
+`vg-release` поднимает версию сервиса, дописывает CHANGELOG, коммитит `release(<сервис>): vX.Y.Z`
+в базовую ветку и атомарно пушит тег `<сервис>/vX.Y.Z` (для приложения в корне — `vX.Y.Z`).
+Сервисы — `apps/*/package.json`. Ставить не нужно — корневой `package.json` проекта:
+
+```json
+{ "scripts": { "release": "pnpm dlx @vitgarden-dev/release@1" } }
+```
+
+`pnpm release` спрашивает всё в терминале; `/vg-release-cut` запускает его с флагами
+(`--help` — их список) после проверки задач и одобрения плана.
 
 ## Prettier
 
