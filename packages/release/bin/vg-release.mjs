@@ -15,9 +15,11 @@ import {
   syncDetached,
   syncWithOrigin,
   tagAndPush,
-  tagExists,
+  tagCommit,
+  tagCommitAndPush,
 } from '../lib/git.mjs'
 import { confirm, select } from '../lib/prompt.mjs'
+import { ALL, deployedRegions, readRegions, regionTag, versionReleased } from '../lib/regions.mjs'
 import { findServices } from '../lib/services.mjs'
 import { BUMP_TYPES, bumpVersion } from '../lib/version.mjs'
 
@@ -30,7 +32,12 @@ const USAGE = `vg-release — выпуск сервиса: версия, CHANGEL
   --bump <patch|minor|major>
   --entry-file <путь>    готовая запись CHANGELOG вместо редактора
   --sha <sha>            выпускать, только если базовая ветка после сверки с origin стоит ровно на нём
-  --yes                  не спрашивать подтверждения`
+  --region <регион>      all или регион из vgRelease.regions корневого package.json; тег получает суффикс -<регион>
+  --redeploy             долить текущую версию в регион, куда она ещё не уехала: только тег, без коммита
+  --yes                  не спрашивать подтверждения
+
+Регионы — отдельные прод-выкатки одного кода. Проект объявляет их в корневом package.json:
+  "vgRelease": { "regions": { "ru": "vitgarden.ru", "by": "vitgarden.by" } }`
 
 process.on('SIGINT', () => {
   process.stdout.write('\nОтменено.\n')
@@ -50,6 +57,8 @@ try {
       bump: { type: 'string' },
       'entry-file': { type: 'string' },
       sha: { type: 'string' },
+      region: { type: 'string' },
+      redeploy: { type: 'boolean', default: false },
       yes: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -61,8 +70,14 @@ if (opts.help) {
   console.log(USAGE)
   process.exit(0)
 }
-if (opts.yes && !(opts.service && opts.bump && opts['entry-file'])) {
+if (opts.yes && opts.redeploy && !(opts.service && opts.region)) {
+  fail('с --yes и --redeploy нужны --service и --region: спросить их будет некого')
+}
+if (opts.yes && !opts.redeploy && !(opts.service && opts.bump && opts['entry-file'])) {
   fail('с --yes нужны и --service, и --bump, и --entry-file: спросить их будет некого')
+}
+if (opts.redeploy && (opts.bump || opts['entry-file'])) {
+  fail('--redeploy не поднимает версию и не пишет CHANGELOG: --bump и --entry-file с ним не нужны')
 }
 
 const root = getRoot(process.cwd())
@@ -111,6 +126,55 @@ if (!/^\d+\.\d+\.\d+$/.test(currentVersion ?? '')) fail(`в ${service.dir}/packa
 
 console.log(`\n${DIM}Сейчас: ${service.name}@${currentVersion}${NC}`)
 
+const regions = readRegions(root)
+const regionNames = Object.keys(regions)
+const regionLabel = (r) => (r === ALL ? `all — ${Object.values(regions).join(' + ')}` : `${r} — ${regions[r]}`)
+if (opts.region && !regionNames.length)
+  fail('--region: проект не объявил регионы (vgRelease.regions в корневом package.json)')
+if (opts.region && opts.region !== ALL && !regionNames.includes(opts.region)) {
+  fail(`нет региона ${opts.region}; есть: ${[ALL, ...regionNames].join(', ')}`)
+}
+
+// Версия уже уехала в часть регионов — её можно долить в остальные тем же релизным коммитом.
+const deployed = regionNames.length ? deployedRegions(service, currentVersion, regions, root) : []
+const pending = deployed.length ? regionNames.filter((r) => !deployed.includes(r)) : []
+
+let redeploy = opts.redeploy
+if (redeploy && !pending.length) {
+  fail(`v${currentVersion} ещё не выпускалась по регионам или уже есть везде — доливать нечего`)
+}
+if (!redeploy && pending.length && !opts.bump && !opts.yes) {
+  const actions = ['Новый выпуск', `Долить v${currentVersion} в ${pending.join(', ')}`]
+  redeploy = (await select('Действие:', actions)) === 1
+}
+
+if (redeploy) {
+  let region = opts.region
+  if (region && !pending.includes(region))
+    fail(`v${currentVersion} уже в ${region} или его нет среди ${pending.join(', ')}`)
+  if (!region) region = pending.length === 1 ? pending[0] : pending[await select('Регион:', pending.map(regionLabel))]
+  const tag = regionTag(service, currentVersion, region)
+  const commit = tagCommit(regionTag(service, currentVersion, deployed[0]), root)
+
+  console.log(`\n${BOLD}Сводка (долив):${NC}`)
+  console.log(`  Сервис:  ${CYAN}${service.name}${NC}`)
+  console.log(`  Версия:  ${GREEN}${currentVersion}${NC} ${DIM}(без новой версии, CHANGELOG и коммита)${NC}`)
+  console.log(`  Регион:  ${CYAN}${regionLabel(region)}${NC}`)
+  console.log(`  Тег:     ${GREEN}${tag}${NC} ${DIM}→ ${commit.slice(0, 8)}${NC}\n`)
+
+  if (!opts.yes && !(await confirm('Долить?'))) {
+    console.log('Отменено, ничего не изменено.')
+    process.exit(0)
+  }
+  try {
+    tagCommitAndPush(tag, commit, root)
+  } catch {
+    fail(`push не прошёл — тег остался только локально. Убрать: ${CYAN}git tag -d ${tag}${NC}, затем запустить снова`)
+  }
+  console.log(`\n${GREEN}${BOLD}Готово!${NC} Тег ${CYAN}${tag}${NC} отправлен.`)
+  process.exit(0)
+}
+
 let bump = opts.bump
 if (bump && !BUMP_TYPES.includes(bump)) fail(`--bump — одно из ${BUMP_TYPES.join(', ')}`)
 if (!bump) {
@@ -118,9 +182,16 @@ if (!bump) {
   bump = BUMP_TYPES[await select('Тип версии:', items)]
 }
 const newVersion = bumpVersion(currentVersion, bump)
-const tag = `${service.tagPrefix}${newVersion}`
 
-if (tagExists(tag, root)) fail(`тег ${CYAN}${tag}${NC} уже существует`)
+let region = ALL
+if (opts.region) region = opts.region
+else if (regionNames.length && opts.yes) fail('проект объявил регионы — с --yes нужен и --region')
+else if (regionNames.length)
+  region = [ALL, ...regionNames][await select('Регион:', [ALL, ...regionNames].map(regionLabel))]
+const tag = regionTag(service, newVersion, region)
+
+if (versionReleased(service, newVersion, root))
+  fail(`версия ${CYAN}${newVersion}${NC} у ${service.name} уже выпускалась`)
 
 const entry = opts['entry-file']
   ? readFileSync(opts['entry-file'], 'utf-8').trim()
@@ -136,6 +207,7 @@ console.log(`\n${BOLD}Сводка:${NC}`)
 console.log(`  Сервис:  ${CYAN}${service.name}${NC}`)
 console.log(`  Версия:  ${YELLOW}${currentVersion}${NC} → ${GREEN}${newVersion}${NC}`)
 console.log(`  Тег:     ${GREEN}${tag}${NC}`)
+if (regionNames.length) console.log(`  Регион:  ${CYAN}${regionLabel(region)}${NC}`)
 console.log(`  Коммит:  ${GREEN}${commitMessage}${NC}`)
 console.log(`\n${BOLD}Запись CHANGELOG:${NC}\n`)
 console.log(entry)

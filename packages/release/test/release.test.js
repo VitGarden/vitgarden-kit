@@ -97,3 +97,74 @@ test('чужой коммит на локальной базовой ветке 
   assert.match(r.stderr, /разошёлся/)
   assert.equal(git(origin, 'tag', '-l'), '')
 })
+
+const regionsRoot = JSON.stringify({
+  private: true,
+  vgRelease: { regions: { ru: 'vitgarden.ru', by: 'vitgarden.by' } },
+})
+
+test('регионы: выпуск в один регион ставит тег с суффиксом', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  const r = release(work, '--service', 'frontend', '--bump', 'minor', '--region', 'ru')
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.equal(git(origin, 'tag', '-l'), 'frontend/v1.1.0-ru')
+  assert.equal(git(origin, 'log', '-1', '--format=%s', 'master'), 'release(frontend): v1.1.0')
+})
+
+test('регионы: all ставит тег без суффикса', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  const r = release(work, '--service', 'frontend', '--bump', 'patch', '--region', 'all')
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.equal(git(origin, 'tag', '-l'), 'frontend/v1.0.1')
+})
+
+test('регионы: с --yes без --region — отказ', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  const r = release(work, '--service', 'frontend', '--bump', 'patch')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /нужен и --region/)
+  assert.equal(git(origin, 'tag', '-l'), '')
+})
+
+test('регионы: долив ставит тег второго региона на тот же релизный коммит без нового коммита', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  assert.equal(release(work, '--service', 'frontend', '--bump', 'minor', '--region', 'ru').status, 0)
+  const releaseCommit = git(origin, 'rev-parse', 'master')
+
+  const r = spawnSync('node', [BIN, '--yes', '--redeploy', '--service', 'frontend', '--region', 'by'], {
+    cwd: work,
+    encoding: 'utf-8',
+  })
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.equal(git(origin, 'rev-parse', 'frontend/v1.1.0-by^{commit}'), releaseCommit)
+  assert.equal(git(origin, 'rev-parse', 'master'), releaseCommit)
+})
+
+test('регионы: долив версии, уже выпущенной во все регионы, — отказ', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  assert.equal(release(work, '--service', 'frontend', '--bump', 'minor', '--region', 'all').status, 0)
+  const r = spawnSync('node', [BIN, '--yes', '--redeploy', '--service', 'frontend', '--region', 'by'], {
+    cwd: work,
+    encoding: 'utf-8',
+  })
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /доливать нечего/)
+  assert.equal(git(origin, 'tag', '-l'), 'frontend/v1.1.0')
+})
+
+test('регионы: версия, выпущенная в один регион, второй раз новым выпуском не выпускается', () => {
+  const { work, origin } = repo({ 'package.json': regionsRoot, 'apps/frontend/package.json': pkg('1.0.0') })
+  git(work, 'tag', 'frontend/v1.0.1-ru')
+  git(work, 'push', '-q', 'origin', 'frontend/v1.0.1-ru')
+  const r = release(work, '--service', 'frontend', '--bump', 'patch', '--region', 'by')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /уже выпускалась/)
+  assert.equal(git(origin, 'tag', '-l'), 'frontend/v1.0.1-ru')
+})
+
+test('без объявленных регионов --region — отказ', () => {
+  const { work } = repo({ 'package.json': pkg('1.0.0') })
+  const r = release(work, '--service', '.', '--bump', 'patch', '--region', 'ru')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /не объявил регионы/)
+})
