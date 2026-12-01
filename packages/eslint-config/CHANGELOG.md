@@ -1,5 +1,11 @@
 # @vitgarden-dev/eslint-config
 
+## 1.1.1
+
+### Patch Changes
+
+- f5e45c3: `indent` не спорит с Prettier на полях класса с декоратором и на объекте-аргументе вызова в ветке тернарного оператора.
+
 ## 1.1.0
 
 ### Minor Changes

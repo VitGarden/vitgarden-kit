@@ -1,5 +1,11 @@
 # @vitgarden-dev/release
 
+## 1.2.0
+
+### Minor Changes
+
+- ea126cd: Регионы: проект объявляет их в `vgRelease.regions` корневого `package.json`, выпуск ставит тег с суффиксом `-<регион>` (`--region`) и доливает уже выпущенную версию в оставшиеся регионы без нового коммита (`--redeploy`).
+
 ## 1.1.0
 
 ### Minor Changes
