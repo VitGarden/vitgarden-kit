@@ -55,10 +55,6 @@ export function headSha(root) {
   return git(['rev-parse', 'HEAD'], root)
 }
 
-export function tagExists(tag, root) {
-  return git(['tag', '-l', tag], root) !== '' || git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], root) !== ''
-}
-
 export function commitRelease(files, message, root) {
   run(['add', ...files], root)
   run(['commit', '-m', message], root)
@@ -68,4 +64,14 @@ export function commitRelease(files, message, root) {
 export function tagAndPush(branch, tag, root) {
   run(['tag', tag], root)
   run(['push', '--atomic', 'origin', `HEAD:refs/heads/${branch}`, tag], root)
+}
+
+// Долив версии в регион: только новый тег на уже выпущенный коммит, без коммита в ветку.
+export function tagCommitAndPush(tag, commit, root) {
+  run(['tag', tag, commit], root)
+  run(['push', 'origin', tag], root)
+}
+
+export function tagCommit(tag, root) {
+  return git(['rev-list', '-n', '1', tag], root)
 }
