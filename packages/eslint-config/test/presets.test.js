@@ -57,6 +57,35 @@ test('node: многострочный тернарный оператор в ф
   assert.deepEqual(await lint(node, code, 'src/a.ts'), [])
 })
 
+test('node: поле класса с декоратором проходит indent', async () => {
+  const code = `function IsString(): PropertyDecorator {
+  return () => undefined
+}
+
+export class Body {
+  @IsString()
+  firstName: string
+
+  @IsString()
+  @IsString()
+  lastName: string
+}
+`
+  assert.deepEqual(await lint(node, code, 'src/a.ts'), [])
+})
+
+test('node: объект-аргумент вызова в ветке тернарного оператора в форме Prettier проходит indent', async () => {
+  const code = `export function f(body: string) {
+  return body.includes('x')
+    ? new Response('text', {
+        status: 200,
+      })
+    : null
+}
+`
+  assert.deepEqual(await lint(node, code, 'src/a.ts'), [])
+})
+
 test('node: встроенный модуль в import type стоит в первой группе', async () => {
   const code = `import type { Server } from 'http'\n\nimport express from 'express'\n\nexport const x: [Server | null, unknown] = [null, express]\n`
   assert.deepEqual(await lint(node, code, 'src/a.ts'), [])

@@ -39,6 +39,10 @@ export const conventions = {
         SwitchCase: 1,
         offsetTernaryExpressions: true,
         ignoredNodes: [
+          // Имя поля после декоратора без точки с запятой indent считает продолжением декоратора.
+          'PropertyDefinition[decorators.length>0] > .key',
+          // Объект-аргумент вызова в ветке тернарного оператора Prettier сдвигает ещё на уровень.
+          'ConditionalExpression > :matches(CallExpression, NewExpression) > ObjectExpression',
           'JSXElement',
           'JSXElement > *',
           'JSXAttribute',
