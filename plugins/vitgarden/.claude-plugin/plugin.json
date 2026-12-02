@@ -1,6 +1,6 @@
 {
   "name": "vitgarden",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Workflow-команды задач VitGarden: от задачи через согласованные критерии приёмки до чернового Pull Request",
   "author": { "name": "VitGarden" },
   "repository": "https://github.com/VitGarden/vitgarden-kit"
