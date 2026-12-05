@@ -69,6 +69,9 @@ importers:
       pino:
         specifier: ^10.0.0
         version: 10.4.0
+      quick-format-unescaped:
+        specifier: ^4.0.4
+        version: 4.0.4
     devDependencies:
       '@nestjs/common':
         specifier: ^11.2.12

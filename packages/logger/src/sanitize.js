@@ -48,7 +48,9 @@ function walk(value, ctx, seen, depth) {
   if (typeof value === 'string') return ctx.unmasked ? scrubSecrets(value) : scrub(value)
   if (value === null || typeof value !== 'object') return value
   if (value instanceof Error) return serializeErr(value, ctx)
-  if (value instanceof Date || Buffer.isBuffer(value)) return value
+  if (value instanceof Date) return value
+  // Содержимое буфера — чаще всего тело запроса или файла: в лог только размер.
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[binary ${value.byteLength} bytes]`
   if (seen.has(value)) return '[Circular]'
   if (depth >= MAX_DEPTH) return '[Object]'
   seen.add(value)

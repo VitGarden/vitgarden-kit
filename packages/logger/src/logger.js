@@ -1,6 +1,7 @@
 'use strict'
 
 const pino = require('pino')
+const format = require('quick-format-unescaped')
 
 const { scrub, scrubSecrets } = require('./mask')
 const { sanitize, serializeErr } = require('./sanitize')
@@ -32,26 +33,40 @@ function prepareArgs(args, redactKeys) {
   }
   const unmasked = first !== null && typeof first === 'object' && first[UNMASKED] === true
   const text = unmasked ? scrubSecrets : scrub
-  // pino подставляет аргументы %s, %j, %o и %O в msg уже после хуков, мимо formatters.log —
-  // маскируем их здесь, как поля.
+  // %j и %o получают копию, замаскированную по ключам, как поля; %s — то, что дал бы сам
+  // объект, и это уходит под маскировку вместе со всем msg.
   const substitute = (arg) => {
-    if (typeof arg === 'string') return text(arg)
     if (arg === null || typeof arg !== 'object') return arg
-    return arg instanceof Error
-      ? errorArg(sanitize(arg, { redactKeys, unmasked }))
-      : sanitize(arg, { redactKeys, unmasked })
+    const copy = sanitize(arg, { redactKeys, unmasked })
+    if (copy !== null && typeof copy === 'object') {
+      Object.defineProperty(copy, 'toString', { value: () => stringOf(arg) })
+    }
+    return copy
   }
-  if (typeof first === 'string') return [text(first), ...rest.map(substitute)]
+  // pino подставляет аргументы в msg после хуков, мимо formatters.log. Собираем msg сами и
+  // маскируем целиком: иначе мимо прошли бы число через %d и значение сразу после token=.
+  const message = (msg, params) => text(params.length === 0 ? msg : format(msg, params.map(substitute), { stringify }))
+  if (typeof first === 'string') return [message(first, rest)]
   if (rest.length === 0) return [first]
   const [msg, ...params] = rest
-  return [first, typeof msg === 'string' ? text(msg) : msg, ...params.map(substitute)]
+  if (typeof msg !== 'string') return [first, msg, ...params.map(substitute)]
+  return [first, message(msg, params)]
 }
 
-// Ошибка после маскировки — простой объект: %j и %o дают его JSON, а %s — «Error: message»,
-// как у самой ошибки.
-function errorArg(err) {
-  Object.defineProperty(err, 'toString', { value: () => `${err.type}: ${err.message}` })
-  return err
+function stringOf(value) {
+  try {
+    return String(value)
+  } catch {
+    return Object.prototype.toString.call(value)
+  }
+}
+
+function stringify(value) {
+  try {
+    return JSON.stringify(value, (key, item) => (typeof item === 'bigint' ? item.toString() : item))
+  } catch {
+    return '"[Circular]"'
+  }
 }
 
 function pinoOptions(options = {}) {
@@ -91,7 +106,20 @@ const isSerialized = (err) => err !== null && typeof err === 'object' && err[SER
 
 function createLogger(options = {}) {
   const destination = options.destination || pino.destination({ dest: 1, sync: true })
-  return pino(pinoOptions(options), destination)
+  return maskBindings(pino(pinoOptions(options), destination), options.redactKeys)
+}
+
+// formatters.bindings pino применяет только к base: привязки child() и setBindings() он пишет
+// как есть. Потомки создаются через Object.create(родитель) и наследуют обёртки.
+function maskBindings(logger, redactKeys) {
+  const { child, setBindings } = logger
+  logger.child = function (bindings, options) {
+    return child.call(this, sanitize(bindings, { redactKeys }), options)
+  }
+  logger.setBindings = function (bindings) {
+    return setBindings.call(this, sanitize(bindings, { redactKeys }))
+  }
+  return logger
 }
 
 // Строка пишется как есть, кроме секретов, и несёт unmasked: true — по нему Alloy тоже не

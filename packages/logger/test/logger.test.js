@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 
-const { createLogger, logUnmasked } = require('..')
+const { createLogger, httpLoggerOptions, logUnmasked } = require('..')
 const { capture, runNode, withEnv } = require('./helpers')
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -231,4 +231,132 @@ test('AC-14: %d, %i, %f и %% не ломаются', () => {
   const { log, out } = logger()
   log.info({ leadId: 5 }, 'took %d ms, %i tries, ratio %f, 100%% done by %s', 12.5, 3.9, 0.5, 'worker')
   assert.equal(out.lines[0].msg, 'took 12.5 ms, 3 tries, ratio 0.5, 100% done by worker')
+})
+
+const BOUND = { url: '/a?token=abc', apiKey: 'k', email: 'ivan@x.by' }
+
+test('AC-15: привязки child() маскируются как поля', () => {
+  const { log, out } = logger()
+  log.child(BOUND).info('x')
+  const [line] = out.lines
+  assert.equal(line.url, '/a?token=[REDACTED]')
+  assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.email, 'i***@x.by')
+  assert.equal(line.msg, 'x')
+})
+
+test('AC-15: вложенный child от child', () => {
+  const { log, out } = logger()
+  log.child({ leadId: 5 }).child(BOUND).child({ customer_phone: '+375 29 123-45-67' }).info('x')
+  const [line] = out.lines
+  assert.equal(line.leadId, 5)
+  assert.equal(line.url, '/a?token=[REDACTED]')
+  assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.email, 'i***@x.by')
+  assert.equal(line.customer_phone, '+375*******67')
+})
+
+test('AC-15: child с redactKeys и setBindings', () => {
+  const { log, out } = logger({ redactKeys: ['webhookUrl'] })
+  const child = log.child({ webhookUrl: 'https://x.by/hook', other: 1 })
+  child.info('x')
+  child.setBindings({ apiKey: 'k', email: 'ivan@x.by' })
+  child.info('y')
+  const [first, second] = out.lines
+  assert.equal(first.webhookUrl, '[REDACTED]')
+  assert.equal(first.other, 1)
+  assert.equal(second.apiKey, '[REDACTED]')
+  assert.equal(second.email, 'i***@x.by')
+})
+
+test('AC-15: привязки /nest и /next (requestId, context) не искажаются', () => {
+  const out = capture()
+  const http = withEnv({ LOG_LEVEL: undefined }, () => httpLoggerOptions({ context: 'next', destination: out }))
+  const requestId = '550e8400-e29b-41d4-a716-446655440000'
+  http.logger.child({ requestId }).child({ context: 'LeadService' }).info('Lead saved')
+  const [line] = out.lines
+  assert.equal(line.requestId, requestId)
+  assert.equal(line.context, 'LeadService')
+})
+
+test('AC-15: unmasked-вызов на child — секреты всё равно [REDACTED]', () => {
+  const { log, out } = logger()
+  logUnmasked(log.child(BOUND), 'error', { lead: lead() }, 'Lead not sent')
+  const [line] = out.lines
+  assert.equal(line.unmasked, true)
+  assert.equal(line.url, '/a?token=[REDACTED]')
+  assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.lead.apiKey, '[REDACTED]')
+  assert.equal(line.lead.phone, '+375 29 123-45-67')
+})
+
+const LONG = 100_000
+const LONG_STRINGS = {
+  'без @': 'a'.repeat(LONG),
+  'без @ с множеством точек': 'a.'.repeat(LONG / 2),
+  'из одних цифр': '1'.repeat(LONG),
+  'длинный номер-подобный ряд цифр': '1 2-3('.repeat(LONG / 6),
+  'из точек и дефисов': '.-'.repeat(LONG / 2),
+  'много почт подряд': 'ivan.petrov@gmail.com '.repeat(LONG / 22),
+  'домен из точек после @': `a@${'b.'.repeat(LONG / 2)}`,
+  'ключи без =': '&a'.repeat(LONG / 2),
+}
+
+for (const [name, text] of Object.entries(LONG_STRINGS)) {
+  test(`AC-16: строка ${name} в msg, поле и %s пишется быстрее 100 мс`, () => {
+    const { log, out } = logger()
+    for (const write of [() => log.info(text), () => log.info({ note: text }, 'x'), () => log.info('x %s', text)]) {
+      const started = performance.now()
+      write()
+      assert.ok(performance.now() - started < 100, `${Math.round(performance.now() - started)} ms`)
+    }
+    assert.equal(out.lines.length, 3)
+  })
+}
+
+test('AC-16: много почт подряд маскируются все', () => {
+  const { log, out } = logger()
+  log.info('ivan.petrov@gmail.com '.repeat(1000))
+  assert.equal(out.lines[0].msg, 'i***@gmail.com '.repeat(1000))
+})
+
+test('AC-19: Buffer и Uint8Array в поле — [binary N bytes]', () => {
+  const { log, out } = logger()
+  log.info({ payload: Buffer.from('ivan.petrov@gmail.com'), raw: new Uint8Array(3), nested: [Buffer.alloc(0)] }, 'x')
+  const [line] = out.lines
+  assert.equal(line.payload, '[binary 21 bytes]')
+  assert.equal(line.raw, '[binary 3 bytes]')
+  assert.deepEqual(line.nested, ['[binary 0 bytes]'])
+})
+
+test('AC-19: число-телефон через %d и %s маскируется', () => {
+  const { log, out } = logger()
+  log.info('call %d', 375291234567)
+  log.info({ leadId: 5 }, 'call %s', 375291234567)
+  log.info('call %i now', 375291234567)
+  assert.deepEqual(
+    out.lines.map((line) => line.msg),
+    ['call 375*******67', 'call 375*******67', 'call 375*******67 now']
+  )
+})
+
+test('AC-19: почта из своего toString через %s маскируется', () => {
+  const { log, out } = logger()
+  class Contact {
+    toString() {
+      return 'ivan.petrov@gmail.com'
+    }
+  }
+  log.info('to %s', new Contact())
+  log.info('to %s', { toString: () => 'ivan.petrov@gmail.com' })
+  assert.deepEqual(
+    out.lines.map((line) => line.msg),
+    ['to i***@gmail.com', 'to i***@gmail.com']
+  )
+})
+
+test('AC-19: обычные числа через %d и %s не меняются', () => {
+  const { log, out } = logger()
+  log.info('order %d at %d took %s ms', 100234, 1733400000000, 1234)
+  assert.equal(out.lines[0].msg, 'order 100234 at 1733400000000 took 1234 ms')
 })

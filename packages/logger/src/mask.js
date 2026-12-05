@@ -21,16 +21,22 @@ const NAME_KEYS = new Set([
 // Свободный текст пользователя: в нём может быть что угодно, частично не скрыть.
 const FREE_TEXT_KEYS = new Set(['address', 'comment', 'subject', 'body', 'text', 'html'])
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
+// Начало только на краю ряда символов адреса: иначе на длинной строке без @ поиск с каждой
+// позиции заново проходит весь ряд — квадратичное время.
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
 // Кандидат в телефон: цифры с разделителями «пробел - ( )», по краям не цифра, не буква
 // и не -.: — иначе задели бы UUID, ISO-время, версии и идентификаторы вида ORD-375291234567.
 // Точка или двоеточие справа перед пробелом или концом строки — конец фразы, край допустим.
-const PHONE_CANDIDATE = /(?<![\p{L}\p{N}\-.:+])(\+?)(\d[\d\s\-()]*\d)(?![\p{L}\p{N}-]|[.:]\S)/gu
+// Двоеточие слева допустимо (tel:, phone:), кроме как после цифры — это время или порт.
+const PHONE_CANDIDATE = /(?<![\p{L}\p{N}\-.+])(?<!\d:)(\+?)(\d[\d\s\-()]*\d)(?![\p{L}\p{N}-]|[.:]\S)/gu
 // Токен входящего вебхука Bitrix24 — часть пути: /rest/<user>/<token>/<method>.
 const WEBHOOK_TOKEN = /(\/rest\/\d+\/)[^/\s?#"']+/g
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g
-// Параметр query-строки: секрет ли он, решает тот же разбор ключа, что и для полей.
-const QUERY_PARAM = /([?&])([A-Za-z0-9_.\-[\]]+)=([^&#\s"'<>]*)/g
+// Пара ключ=значение где угодно: в query, во фрагменте (#access_token=), после «;» и просто
+// в тексте. Начало только на краю ключа — иначе длинный ряд без «=» проходится с каждой позиции.
+const KEY_VALUE = /(?<![A-Za-z0-9_.%\-[\]])([A-Za-z0-9_.%\-[\]]+)=([^&#;?\s"'<>]*)/g
+// Логин и пароль в URL: https://user:pass@host/.
+const USERINFO = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s/?#@]+@/g
 // JWT: заголовок и полезная нагрузка — base64url от JSON, поэтому оба начинаются с eyJ.
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*/g
 
@@ -69,20 +75,30 @@ function maskName(value) {
     .join(' ')
 }
 
-const isSecretParam = (key) => {
-  const k = normalizeKey(key)
-  return k === 'signature' || k === 'sig' || SECRET_PARTS.some((part) => k.includes(part))
+// Короткие ключи — только точным совпадением: по подстроке задели бы author, keyword, barcode.
+const SECRET_PARAMS = new Set(['code', 'auth', 'key', 'jwt', 'sig'])
+
+function decodeKey(key) {
+  try {
+    return decodeURIComponent(key)
+  } catch {
+    return key
+  }
 }
 
-// Секреты, которые попадают в текст: токен вебхука в URL, заголовок Authorization,
-// секретные параметры query-строки и JWT.
+const isSecretParam = (key) => {
+  const k = normalizeKey(decodeKey(key))
+  return SECRET_PARAMS.has(k) || k.includes('signature') || SECRET_PARTS.some((part) => k.includes(part))
+}
+
+// Секреты, которые попадают в текст: токен вебхука в URL, заголовок Authorization, логин
+// и пароль в URL, секретные пары ключ=значение и JWT.
 function scrubSecrets(text) {
   return text
     .replace(WEBHOOK_TOKEN, `$1${REDACTED}`)
     .replace(BEARER, `$1 ${REDACTED}`)
-    .replace(QUERY_PARAM, (match, sep, key, value) =>
-      value !== '' && isSecretParam(key) ? `${sep}${key}=${REDACTED}` : match
-    )
+    .replace(USERINFO, `$1${REDACTED}@`)
+    .replace(KEY_VALUE, (match, key, value) => (value !== '' && isSecretParam(key) ? `${key}=${REDACTED}` : match))
     .replace(JWT, REDACTED)
 }
 

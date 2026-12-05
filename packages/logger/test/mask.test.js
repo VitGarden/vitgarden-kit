@@ -257,3 +257,67 @@ test('AC-13: секреты в query и JWT скрыты и в строке бе
   assert.equal(out.lines[0].url, CALLBACK_MASKED)
   assert.equal(out.lines[0].auth, '[REDACTED]')
 })
+
+// Сценарий AC-17: каждая форма секрета в URL и тексте и то, во что она превращается.
+const URL_SECRETS = [
+  ['https://x.by/cb#access_token=abc&state=1', 'https://x.by/cb#access_token=[REDACTED]&state=1'],
+  ['https://x.by/cb;token=abc?page=2', 'https://x.by/cb;token=[REDACTED]?page=2'],
+  ['retry with token=abc now', 'retry with token=[REDACTED] now'],
+  ['https://x.by/cb?%74oken=abc&page=2', 'https://x.by/cb?%74oken=[REDACTED]&page=2'],
+  [
+    'https://s3.amazonaws.com/b/k?X-Amz-Signature=abc&X-Amz-Expires=60',
+    'https://s3.amazonaws.com/b/k?X-Amz-Signature=[REDACTED]&X-Amz-Expires=60',
+  ],
+  ['https://x.by/oauth?code=abc&state=1', 'https://x.by/oauth?code=[REDACTED]&state=1'],
+  ['https://x.by/a?auth=abc&page=2', 'https://x.by/a?auth=[REDACTED]&page=2'],
+  ['https://maps.x.by/js?key=abc&v=3', 'https://maps.x.by/js?key=[REDACTED]&v=3'],
+  ['https://x.by/ws?jwt=abc', 'https://x.by/ws?jwt=[REDACTED]'],
+  ['https://user:pass@host/path?page=2', 'https://[REDACTED]@host/path?page=2'],
+]
+
+test('AC-17: секреты в URL скрыты в msg, err.message и поле-строке, остальной URL не меняется', () => {
+  for (const [input, expected] of URL_SECRETS) {
+    const line = loggedError(new Error(`fetch ${input} failed`), `GET ${input}`)
+    assert.equal(line.msg, `GET ${expected}`, input)
+    assert.equal(line.err.message, `fetch ${expected} failed`, input)
+    assert.equal(logged({ url: input }).url, expected, input)
+  }
+})
+
+test('AC-17: ключ в верхнем регистре', () => {
+  assert.equal(scrub('/cb#ACCESS_TOKEN=abc'), '/cb#ACCESS_TOKEN=[REDACTED]')
+  assert.equal(scrub('/cb;TOKEN=abc'), '/cb;TOKEN=[REDACTED]')
+  assert.equal(scrub('/s3?x-amz-signature=abc'), '/s3?x-amz-signature=[REDACTED]')
+  assert.equal(
+    scrub('/a?CODE=abc&KEY=def&JWT=ghi&AUTH=jkl'),
+    '/a?CODE=[REDACTED]&KEY=[REDACTED]&JWT=[REDACTED]&AUTH=[REDACTED]'
+  )
+  assert.equal(scrub('/a?%54OKEN=abc'), '/a?%54OKEN=[REDACTED]')
+})
+
+test('AC-17: параметр в конце строки', () => {
+  assert.equal(scrub('done token=abc'), 'done token=[REDACTED]')
+  assert.equal(scrub('/cb#access_token=abc'), '/cb#access_token=[REDACTED]')
+  assert.equal(scrub('/a?page=2;key=abc'), '/a?page=2;key=[REDACTED]')
+})
+
+test('AC-17: безопасные ключи не трогаются', () => {
+  const safe = 'https://x.by/a?page=2&sort=name&utm_source=mail#section=top;view=grid and retry=3'
+  assert.equal(scrub(safe), safe)
+  assert.equal(
+    scrub('https://x.by/a?author=ivan&keyword=lamp&barcode=1'),
+    'https://x.by/a?author=ivan&keyword=lamp&barcode=1'
+  )
+})
+
+test('AC-18: телефон после tel: и сразу после двоеточия', () => {
+  const line = logged({ note: 'phone:+375 29 123-45-67' }, 'call tel:+375291234567')
+  assert.equal(line.msg, 'call tel:+375*******67')
+  assert.equal(line.note, 'phone:+375*******67')
+  assert.equal(scrub('contact:375291234567, ok'), 'contact:375*******67, ok')
+})
+
+test('AC-18: время и порт не задеваются', () => {
+  const text = 'at 10:05:11 on host:8080 and :8080, build 375291234567:8080'
+  assert.equal(logged({}, text).msg, text)
+})

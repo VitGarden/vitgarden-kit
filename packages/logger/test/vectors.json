@@ -45,6 +45,18 @@
     { "in": "/cb?page=2&sort=name", "out": "/cb?page=2&sort=name" },
     { "in": "Authorization: Bearer eyJhbGciOi.eyJzdWIi.c2ln", "out": "Authorization: Bearer [REDACTED]" },
     { "in": "session eyJhbGciOi.eyJzdWIi.c2ln expired", "out": "session [REDACTED] expired" },
+    { "in": "https://x.by/cb#access_token=abc&state=1", "out": "https://x.by/cb#access_token=[REDACTED]&state=1" },
+    { "in": "https://x.by/cb;token=abc?page=2", "out": "https://x.by/cb;token=[REDACTED]?page=2" },
+    { "in": "retry with token=abc now", "out": "retry with token=[REDACTED] now" },
+    { "in": "/cb?%74oken=abc&page=2", "out": "/cb?%74oken=[REDACTED]&page=2" },
+    { "in": "/b/k?X-Amz-Signature=abc&X-Amz-Expires=60", "out": "/b/k?X-Amz-Signature=[REDACTED]&X-Amz-Expires=60" },
+    { "in": "/oauth?code=abc&state=1", "out": "/oauth?code=[REDACTED]&state=1" },
+    { "in": "/a?AUTH=abc&key=def&jwt=ghi", "out": "/a?AUTH=[REDACTED]&key=[REDACTED]&jwt=[REDACTED]" },
+    { "in": "https://user:pass@host/path", "out": "https://[REDACTED]@host/path" },
+    { "in": "/a?page=2&sort=name&utm_source=mail", "out": "/a?page=2&sort=name&utm_source=mail" },
+    { "in": "call tel:+375291234567", "out": "call tel:+375*******67" },
+    { "in": "phone:+375 29 123-45-67", "out": "phone:+375*******67" },
+    { "in": "at 10:05:11 on host:8080", "out": "at 10:05:11 on host:8080" },
     { "in": "", "out": "" }
   ]
 }
