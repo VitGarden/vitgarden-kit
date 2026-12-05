@@ -24,7 +24,8 @@ const FREE_TEXT_KEYS = new Set(['address', 'comment', 'subject', 'body', 'text',
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
 // Кандидат в телефон: цифры с разделителями «пробел - ( )», по краям не цифра, не буква
 // и не -.: — иначе задели бы UUID, ISO-время, версии и идентификаторы вида ORD-375291234567.
-const PHONE_CANDIDATE = /(?<![\p{L}\p{N}\-.:+])(\+?)(\d[\d\s\-()]*\d)(?![\p{L}\p{N}\-.:])/gu
+// Точка или двоеточие справа перед пробелом или концом строки — конец фразы, край допустим.
+const PHONE_CANDIDATE = /(?<![\p{L}\p{N}\-.:+])(\+?)(\d[\d\s\-()]*\d)(?![\p{L}\p{N}-]|[.:]\S)/gu
 // Токен входящего вебхука Bitrix24 — часть пути: /rest/<user>/<token>/<method>.
 const WEBHOOK_TOKEN = /(\/rest\/\d+\/)[^/\s?#"']+/g
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g

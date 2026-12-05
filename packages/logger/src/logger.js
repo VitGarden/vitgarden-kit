@@ -32,7 +32,8 @@ function prepareArgs(args) {
   }
   const unmasked = first !== null && typeof first === 'object' && first[UNMASKED] === true
   const text = unmasked ? scrubSecrets : scrub
-  return [first, ...rest.map((arg) => (typeof arg === 'string' ? text(arg) : arg))]
+  const head = typeof first === 'string' ? text(first) : first
+  return [head, ...rest.map((arg) => (typeof arg === 'string' ? text(arg) : arg))]
 }
 
 function pinoOptions(options = {}) {

@@ -137,6 +137,19 @@ test('AC-5: телефоны без плюса и в скобках', () => {
   assert.equal(logged({}, 'call +7 (912) 345-67-89').msg, 'call +791******89')
 })
 
+test('AC-5: телефон перед точкой или двоеточием в конце фразы', () => {
+  assert.equal(logged({}, 'позвоните +375 29 123-45-67.').msg, 'позвоните +375*******67.')
+  assert.equal(logged({}, 'call 375291234567: done').msg, 'call 375*******67: done')
+  assert.equal(logged({}, 'build 375291234567.5').msg, 'build 375291234567.5')
+})
+
+test('AC-5: строка первым аргументом маскируется', () => {
+  const out = capture()
+  const log = withEnv({ LOG_LEVEL: undefined }, () => createLogger({ destination: out }))
+  log.info('call +375 29 123-45-67 from ivan.petrov@gmail.com')
+  assert.equal(out.lines[0].msg, 'call +375*******67 from i***@gmail.com')
+})
+
 test('AC-5: две почты в строке и строки в любых полях', () => {
   const line = logged({ note: { history: ['from a@b.by to c.d@e.com'] } }, 'from a@b.by to c.d@e.com')
   assert.equal(line.msg, 'from a***@b.by to c***@e.com')

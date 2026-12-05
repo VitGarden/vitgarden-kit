@@ -28,6 +28,10 @@
     { "in": "at 2026-12-05T10:00:00.000Z", "out": "at 2026-12-05T10:00:00.000Z" },
     { "in": "order ORD-375291234567 and orderId 100234", "out": "order ORD-375291234567 and orderId 100234" },
     { "in": "version 1.375291234567", "out": "version 1.375291234567" },
+    { "in": "позвоните +375 29 123-45-67.", "out": "позвоните +375*******67." },
+    { "in": "call 375291234567. Then retry", "out": "call 375*******67. Then retry" },
+    { "in": "call 375291234567: done", "out": "call 375*******67: done" },
+    { "in": "build 375291234567.5 and 375291234567:8080", "out": "build 375291234567.5 and 375291234567:8080" },
     { "in": "not delivered to Bitrix by lead-gateway", "out": "not delivered to Bitrix by lead-gateway" },
     { "in": "", "out": "" }
   ]
