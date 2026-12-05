@@ -245,6 +245,12 @@ test('AC-15: привязки child() маскируются как поля', (
   assert.equal(line.msg, 'x')
 })
 
+test('AC-15: msgPrefix child() маскируется', () => {
+  const { log, out } = logger()
+  log.child({}, { msgPrefix: 'ivan@x.by token=abc ' }).info('x')
+  assert.equal(out.lines[0].msg, 'i***@x.by token=[REDACTED] x')
+})
+
 test('AC-15: вложенный child от child', () => {
   const { log, out } = logger()
   log.child({ leadId: 5 }).child(BOUND).child({ customer_phone: '+375 29 123-45-67' }).info('x')

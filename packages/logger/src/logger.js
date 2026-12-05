@@ -114,7 +114,9 @@ function createLogger(options = {}) {
 function maskBindings(logger, redactKeys) {
   const { child, setBindings } = logger
   logger.child = function (bindings, options) {
-    return child.call(this, sanitize(bindings, { redactKeys }), options)
+    // msgPrefix pino дописывает к msg уже после хуков — маскируем его здесь.
+    const prefix = options && typeof options.msgPrefix === 'string' ? { msgPrefix: scrub(options.msgPrefix) } : {}
+    return child.call(this, sanitize(bindings, { redactKeys }), options && { ...options, ...prefix })
   }
   logger.setBindings = function (bindings) {
     return setBindings.call(this, sanitize(bindings, { redactKeys }))
