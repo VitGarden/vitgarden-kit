@@ -90,6 +90,8 @@ function walkObject(value, ctx, seen, depth) {
 
 function walkEntry(key, value, ctx, seen, depth) {
   if (value === undefined) return undefined
+  // Свой toJSON JSON.stringify вызвал бы уже после маскировки.
+  if (key === 'toJSON' && typeof value === 'function') return undefined
   if (key === 'err' || key === 'error') {
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) return serializeErr(value, ctx)
   }

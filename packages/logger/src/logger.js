@@ -122,7 +122,10 @@ function createLogger(options = {}) {
 // formatters.log и могут вернуть что угодно. Аксессоры на корне наследуют все потомки,
 // поэтому маскировку не обходят ни вызов через прототип, ни serializers из опций child().
 function guardInternals(logger, redactKeys) {
-  const { chindingsSym, serializersSym, msgPrefixSym } = pino.symbols
+  const { chindingsSym, serializersSym, msgPrefixSym, formattersSym } = pino.symbols
+  // formatters.log из опций child() заменил бы маскировку полей — оставляем корневой.
+  const { log } = logger[formattersSym]
+  guard(logger, formattersSym, (formatters) => (formatters.log === log ? formatters : { ...formatters, log }))
   guard(logger, chindingsSym, (chindings) => maskChindings(chindings, redactKeys))
   guard(logger, serializersSym, (serializers) => maskSerializers(serializers, redactKeys))
   guard(logger, msgPrefixSym, (prefix) => (typeof prefix === 'string' ? scrub(prefix) : prefix))

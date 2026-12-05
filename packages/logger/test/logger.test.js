@@ -338,6 +338,14 @@ test('AC-19: Buffer и Uint8Array в поле — [binary N bytes]', () => {
   assert.deepEqual(line.nested, ['[binary 0 bytes]'])
 })
 
+test('AC-19: свой toJSON не обходит маскировку', () => {
+  const { log, out } = logger()
+  log.info({ leadId: 5, o: { toJSON: () => ({ password: 'X' }), email: 'ivan@x.by' } }, 'x')
+  const [line] = out.lines
+  assert.deepEqual(line.o, { email: 'i***@x.by' })
+  assert.equal(line.leadId, 5)
+})
+
 test('AC-19: число-телефон через %d и %s маскируется', () => {
   const { log, out } = logger()
   log.info('call %d', 375291234567)
@@ -430,6 +438,17 @@ test('AC-23: serializers из опций child() не обходят маски�
   const [field, binding] = out.lines
   assert.deepEqual(field.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
   assert.deepEqual(binding.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+})
+
+test('AC-23: formatters.log из опций child() не обходит маскировку', () => {
+  const { log, out } = logger()
+  const raw = { formatters: { log: (obj) => ({ ...obj, password: 'S3b' }) } }
+  log.child({}, raw).info({ email: 'ivan@x.by', password: 'p' }, 'x')
+  Object.getPrototypeOf(log).child.call(log, {}, raw).info({ password: 'p' }, 'y')
+  const [first, second] = out.lines
+  assert.equal(first.email, 'i***@x.by')
+  assert.equal(first.password, '[REDACTED]')
+  assert.equal(second.password, '[REDACTED]')
 })
 
 test('AC-23: вызов pino-метода через прототип не обходит маскировку', () => {
