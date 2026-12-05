@@ -93,3 +93,9 @@ test('AC-8: Error в meta попадает в err, поля ошибки не п
   }
   assert.equal(lines[1].leadId, 5)
 })
+
+test('AC-13: строка Strapi не в формате strapi::logger — токен в query и JWT скрыты', () => {
+  const [line] = strapi(`log.warn('Callback https://x.by/cb?token=abc&page=2 rejected eyJhbGciOi.eyJzdWIi.c2ln')`)
+  assert.equal(line.msg, 'Callback https://x.by/cb?token=[REDACTED]&page=2 rejected [REDACTED]')
+  assert.equal(line.path, undefined)
+})

@@ -192,3 +192,43 @@ test('AC-12: unmasked не протекает в child-логгер', () => {
   assert.equal('unmasked' in child, false)
   assert.deepEqual(child.lead, { name: 'I*** P***', phone: '+375*******67', apiKey: '[REDACTED]' })
 })
+
+test('AC-14: объект в %j и строка в %s маскируются как поля', () => {
+  const { log, out } = logger()
+  log.info('data %j', { password: 'p', email: 'ivan.petrov@gmail.com' })
+  log.info('to %s', '+375 29 123-45-67')
+  const [data, to] = out.lines
+  assert.equal(data.msg, 'data {"password":"[REDACTED]","email":"i***@gmail.com"}')
+  assert.equal(to.msg, 'to +375*******67')
+})
+
+test('AC-14: вложенный объект и массив в %o и %O', () => {
+  const { log, out } = logger()
+  log.info({ leadId: 5 }, 'lead %o', { contact: { fullName: 'Ivan Petrov', phone: '+375 29 123-45-67' } })
+  log.info('list %O', [{ apiKey: 'k' }, 'ivan.petrov@gmail.com'])
+  const [lead, list] = out.lines
+  assert.equal(lead.leadId, 5)
+  assert.equal(lead.msg, 'lead {"contact":{"fullName":"I*** P***","phone":"+375*******67"}}')
+  assert.equal(list.msg, 'list [{"apiKey":"[REDACTED]"},"i***@gmail.com"]')
+})
+
+test('AC-14: Error как аргумент подстановки', () => {
+  const { log, out } = logger()
+  const err = new Error('send to ivan.petrov@gmail.com failed')
+  err.config = { headers: { Authorization: 'Bearer t' } }
+  log.error('failed: %s', err)
+  log.error('failed: %j', err)
+  const [asString, asJson] = out.lines
+  assert.equal(asString.msg, 'failed: Error: send to i***@gmail.com failed')
+  const json = JSON.parse(asJson.msg.slice('failed: '.length))
+  assert.deepEqual(Object.keys(json).sort(), ['message', 'stack', 'type'])
+  assert.equal(json.message, 'send to i***@gmail.com failed')
+  assert.equal(JSON.stringify(out.lines).includes('ivan.petrov'), false)
+  assert.equal(JSON.stringify(out.lines).includes('Bearer'), false)
+})
+
+test('AC-14: %d, %i, %f и %% не ломаются', () => {
+  const { log, out } = logger()
+  log.info({ leadId: 5 }, 'took %d ms, %i tries, ratio %f, 100%% done by %s', 12.5, 3.9, 0.5, 'worker')
+  assert.equal(out.lines[0].msg, 'took 12.5 ms, 3 tries, ratio 0.5, 100% done by worker')
+})

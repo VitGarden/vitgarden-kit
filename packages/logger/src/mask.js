@@ -29,6 +29,10 @@ const PHONE_CANDIDATE = /(?<![\p{L}\p{N}\-.:+])(\+?)(\d[\d\s\-()]*\d)(?![\p{L}\p
 // Токен входящего вебхука Bitrix24 — часть пути: /rest/<user>/<token>/<method>.
 const WEBHOOK_TOKEN = /(\/rest\/\d+\/)[^/\s?#"']+/g
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g
+// Параметр query-строки: секрет ли он, решает тот же разбор ключа, что и для полей.
+const QUERY_PARAM = /([?&])([A-Za-z0-9_.\-[\]]+)=([^&#\s"'<>]*)/g
+// JWT: заголовок и полезная нагрузка — base64url от JSON, поэтому оба начинаются с eyJ.
+const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*/g
 
 function isPhone(plus, body) {
   if (/[^\d \-()]/.test(body)) return false
@@ -65,9 +69,21 @@ function maskName(value) {
     .join(' ')
 }
 
-// Секреты, которые попадают в текст: токен вебхука в URL, заголовок Authorization.
+const isSecretParam = (key) => {
+  const k = normalizeKey(key)
+  return k === 'signature' || k === 'sig' || SECRET_PARTS.some((part) => k.includes(part))
+}
+
+// Секреты, которые попадают в текст: токен вебхука в URL, заголовок Authorization,
+// секретные параметры query-строки и JWT.
 function scrubSecrets(text) {
-  return text.replace(WEBHOOK_TOKEN, `$1${REDACTED}`).replace(BEARER, `$1 ${REDACTED}`)
+  return text
+    .replace(WEBHOOK_TOKEN, `$1${REDACTED}`)
+    .replace(BEARER, `$1 ${REDACTED}`)
+    .replace(QUERY_PARAM, (match, sep, key, value) =>
+      value !== '' && isSecretParam(key) ? `${sep}${key}=${REDACTED}` : match
+    )
+    .replace(JWT, REDACTED)
 }
 
 function scrub(text) {

@@ -15,7 +15,7 @@ function resolveLevel(value) {
 
 // Error первым аргументом и { err } без сообщения pino превращает в msg = err.message уже
 // после хуков — подставляем сообщение сами, чтобы оно прошло маскировку.
-function prepareArgs(args) {
+function prepareArgs(args, redactKeys) {
   let [first, ...rest] = args
   if (first instanceof Error) {
     if (rest.length === 0) rest = [first.message]
@@ -32,8 +32,26 @@ function prepareArgs(args) {
   }
   const unmasked = first !== null && typeof first === 'object' && first[UNMASKED] === true
   const text = unmasked ? scrubSecrets : scrub
-  const head = typeof first === 'string' ? text(first) : first
-  return [head, ...rest.map((arg) => (typeof arg === 'string' ? text(arg) : arg))]
+  // pino подставляет аргументы %s, %j, %o и %O в msg уже после хуков, мимо formatters.log —
+  // маскируем их здесь, как поля.
+  const substitute = (arg) => {
+    if (typeof arg === 'string') return text(arg)
+    if (arg === null || typeof arg !== 'object') return arg
+    return arg instanceof Error
+      ? errorArg(sanitize(arg, { redactKeys, unmasked }))
+      : sanitize(arg, { redactKeys, unmasked })
+  }
+  if (typeof first === 'string') return [text(first), ...rest.map(substitute)]
+  if (rest.length === 0) return [first]
+  const [msg, ...params] = rest
+  return [first, typeof msg === 'string' ? text(msg) : msg, ...params.map(substitute)]
+}
+
+// Ошибка после маскировки — простой объект: %j и %o дают его JSON, а %s — «Error: message»,
+// как у самой ошибки.
+function errorArg(err) {
+  Object.defineProperty(err, 'toString', { value: () => `${err.type}: ${err.message}` })
+  return err
 }
 
 function pinoOptions(options = {}) {
@@ -54,7 +72,7 @@ function pinoOptions(options = {}) {
     },
     hooks: {
       logMethod(args, method) {
-        return method.apply(this, prepareArgs(args))
+        return method.apply(this, prepareArgs(args, redactKeys))
       },
     },
   }

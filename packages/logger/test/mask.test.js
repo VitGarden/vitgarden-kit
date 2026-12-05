@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 
-const { createLogger, maskEmail, maskName, maskPhone, scrub } = require('..')
+const { createLogger, logUnmasked, maskEmail, maskName, maskPhone, scrub } = require('..')
 const { capture, withEnv } = require('./helpers')
 const vectors = require('./vectors.json')
 
@@ -212,3 +212,48 @@ for (const [kind, list] of Object.entries(vectors)) {
     }
   })
 }
+
+const CALLBACK = 'https://x.by/cb?token=abc&page=2'
+const CALLBACK_MASKED = 'https://x.by/cb?token=[REDACTED]&page=2'
+const BEARER_JWT = 'Bearer eyJhbGciOi.eyJzdWIi.c2ln'
+
+test('AC-13: токен в query и JWT скрыты в msg, err.message, err.stack и поле-строке', () => {
+  const text = `GET ${CALLBACK} with ${BEARER_JWT} failed`
+  const masked = `GET ${CALLBACK_MASKED} with Bearer [REDACTED] failed`
+  const line = loggedError(Object.assign(new Error(text), { stack: `Error: ${text}\n    at x` }), text)
+  assert.equal(line.msg, masked)
+  assert.equal(line.err.message, masked)
+  assert.equal(line.err.stack, `Error: ${masked}\n    at x`)
+  assert.equal(logged({ note: text }).note, masked)
+  assert.equal(JSON.stringify(line).includes('abc'), false)
+  assert.equal(JSON.stringify(line).includes('eyJ'), false)
+})
+
+test('AC-13: секретные ключи query без учёта регистра, прочие параметры не тронуты', () => {
+  for (const key of ['token', 'access_token', 'api_key', 'apikey', 'password', 'secret', 'signature']) {
+    for (const variant of [key, key.toUpperCase()]) {
+      assert.equal(scrub(`/cb?${variant}=v1&page=2`), `/cb?${variant}=[REDACTED]&page=2`, variant)
+    }
+  }
+  assert.equal(scrub('/cb?page=2&sort=name&q=lamp'), '/cb?page=2&sort=name&q=lamp')
+})
+
+test('AC-13: значение в конце строки и перед &', () => {
+  assert.equal(scrub('/cb?page=2&token=abc'), '/cb?page=2&token=[REDACTED]')
+  assert.equal(scrub('/cb?token=abc&page=2'), '/cb?token=[REDACTED]&page=2')
+  assert.equal(scrub('see /cb?page=2&token=abc then retry'), 'see /cb?page=2&token=[REDACTED] then retry')
+})
+
+test('AC-13: JWT без слова Bearer', () => {
+  const line = logged({ session: { raw: 'jwt eyJhbGciOi.eyJzdWIi.c2ln' } }, 'session eyJhbGciOi.eyJzdWIi.c2ln expired')
+  assert.equal(line.msg, 'session [REDACTED] expired')
+  assert.equal(line.session.raw, 'jwt [REDACTED]')
+})
+
+test('AC-13: секреты в query и JWT скрыты и в строке без маскировки', () => {
+  const out = capture()
+  const log = withEnv({ LOG_LEVEL: undefined }, () => createLogger({ destination: out }))
+  logUnmasked(log, 'error', { url: CALLBACK, auth: 'eyJhbGciOi.eyJzdWIi.c2ln' }, 'Lead not sent')
+  assert.equal(out.lines[0].url, CALLBACK_MASKED)
+  assert.equal(out.lines[0].auth, '[REDACTED]')
+})

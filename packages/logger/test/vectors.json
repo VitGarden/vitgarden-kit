@@ -33,6 +33,18 @@
     { "in": "call 375291234567: done", "out": "call 375*******67: done" },
     { "in": "build 375291234567.5 and 375291234567:8080", "out": "build 375291234567.5 and 375291234567:8080" },
     { "in": "not delivered to Bitrix by lead-gateway", "out": "not delivered to Bitrix by lead-gateway" },
+    {
+      "in": "GET https://x.by/cb?token=abc&page=2 failed",
+      "out": "GET https://x.by/cb?token=[REDACTED]&page=2 failed"
+    },
+    { "in": "/cb?page=2&token=abc", "out": "/cb?page=2&token=[REDACTED]" },
+    {
+      "in": "/cb?Access_Token=a&API_KEY=b&apikey=c&Password=d&secret=e&Signature=f&page=2",
+      "out": "/cb?Access_Token=[REDACTED]&API_KEY=[REDACTED]&apikey=[REDACTED]&Password=[REDACTED]&secret=[REDACTED]&Signature=[REDACTED]&page=2"
+    },
+    { "in": "/cb?page=2&sort=name", "out": "/cb?page=2&sort=name" },
+    { "in": "Authorization: Bearer eyJhbGciOi.eyJzdWIi.c2ln", "out": "Authorization: Bearer [REDACTED]" },
+    { "in": "session eyJhbGciOi.eyJzdWIi.c2ln expired", "out": "session [REDACTED] expired" },
     { "in": "", "out": "" }
   ]
 }
