@@ -1,0 +1,89 @@
+{
+  "name": "@vitgarden-dev/logger",
+  "version": "1.0.0",
+  "description": "Логи VitGarden: JSON-строка в stdout и маскировка персональных данных",
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./nest": {
+      "types": "./src/nest.d.ts",
+      "default": "./src/nest.js"
+    },
+    "./strapi": {
+      "types": "./src/strapi.d.ts",
+      "default": "./src/strapi.js"
+    },
+    "./next": {
+      "types": "./src/next.d.ts",
+      "default": "./src/next.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "nest": [
+        "src/nest.d.ts"
+      ],
+      "strapi": [
+        "src/strapi.d.ts"
+      ],
+      "next": [
+        "src/next.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test 'test/*.test.js'"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VitGarden/vitgarden-kit.git",
+    "directory": "packages/logger"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "pino": "^10.0.0"
+  },
+  "peerDependencies": {
+    "nestjs-pino": "^5.0.0",
+    "pino-http": "^11.0.0"
+  },
+  "peerDependenciesMeta": {
+    "nestjs-pino": {
+      "optional": true
+    },
+    "pino-http": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/platform-express": "^11.2.12",
+    "@strapi/logger": "^5.65.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "express": "^5.3.0",
+    "nestjs-pino": "^5.3.2",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typescript": "^5.9.3",
+    "typescript-4": "npm:typescript@~4.9.5",
+    "winston": "^3.19.0"
+  }
+}
