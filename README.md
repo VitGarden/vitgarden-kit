@@ -70,6 +70,8 @@ log.error({ err }, 'Lead not delivered to Bitrix')
 `createLogger({ redactKeys: ['webhookUrl'] })`. Строку без маскировки персональных данных
 (сбой доставки заявки) пишет только `logUnmasked(log, 'error', { lead }, 'Lead not sent')`.
 Те же правила отдельно — `maskEmail`, `maskPhone`, `maskName`, `scrub`.
+pino закреплён на `~10.4.0` и поднимается осознанно, с прогоном тестов AC-15 и AC-23: маскировка
+`child()` держится на внутренних символах pino.
 
 NestJS (`pnpm add nestjs-pino pino-http`):
 

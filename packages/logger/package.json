@@ -56,7 +56,7 @@
     "access": "public"
   },
   "dependencies": {
-    "pino": "^10.0.0",
+    "pino": "~10.4.0",
     "quick-format-unescaped": "^4.0.4"
   },
   "peerDependencies": {
