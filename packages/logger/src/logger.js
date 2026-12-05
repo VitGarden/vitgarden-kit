@@ -38,14 +38,14 @@ function prepareArgs(args) {
 function pinoOptions(options = {}) {
   const { context, redactKeys } = options
   return {
-    level: options.level ? resolveLevel(options.level) : resolveLevel(process.env.LOG_LEVEL),
+    level: resolveLevel(process.env.LOG_LEVEL),
     base: context ? { context } : undefined,
     timestamp: pino.stdTimeFunctions.isoTime,
     messageKey: 'msg',
     errorKey: 'err',
     // formatters.log уже привёл err к виду { type, message, … } с учётом unmasked;
     // сериализатор ловит только то, что пришло мимо него.
-    serializers: { err: (err) => (isSerialized(err) ? err : serializeErr(err, { redactKeys })) },
+    serializers: { err: (err) => (isSerialized(err) ? err : serializeErr(err)) },
     formatters: {
       level: (label) => ({ level: label }),
       bindings: (bindings) => sanitize(bindings, { redactKeys }),
