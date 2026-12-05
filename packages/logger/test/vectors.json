@@ -57,6 +57,25 @@
     { "in": "call tel:+375291234567", "out": "call tel:+375*******67" },
     { "in": "phone:+375 29 123-45-67", "out": "phone:+375*******67" },
     { "in": "at 10:05:11 on host:8080", "out": "at 10:05:11 on host:8080" },
+    { "in": "/b/k?X-Amz-Credential=abc&X-Amz-Expires=60", "out": "/b/k?X-Amz-Credential=[REDACTED]&X-Amz-Expires=60" },
+    {
+      "in": "https://x.by/cb?code=abc&auth=xyz&key=k",
+      "out": "https://x.by/cb?code=[REDACTED]&auth=[REDACTED]&key=[REDACTED]"
+    },
+    { "in": "retry with jwt=abc now", "out": "retry with jwt=[REDACTED] now" },
+    {
+      "in": "failed with code=404, auth=ok, key=lead:5, tokens=5, maxTokens=100",
+      "out": "failed with code=404, auth=ok, key=lead:5, tokens=5, maxTokens=100"
+    },
+    { "in": "token=\"abc def\" sent", "out": "token=\"[REDACTED]\" sent" },
+    { "in": "password='abc' sent", "out": "password='[REDACTED]' sent" },
+    { "in": "password: abc, retry", "out": "password: [REDACTED], retry" },
+    { "in": "{\"token\":\"abc\",\"page\":2}", "out": "{\"token\":\"[REDACTED]\",\"page\":2}" },
+    { "in": "{ \"token\" : \"ab\\\"c d\" , \"page\" : 2 }", "out": "{ \"token\" : \"[REDACTED]\" , \"page\" : 2 }" },
+    { "in": "jwe eyJhbGciOiJSU0EtT0FFUCJ9.a2V5.aXY.Y2lwaGVy.dGFn ok", "out": "jwe [REDACTED] ok" },
+    { "in": "call 375291234567 375291234568", "out": "call 375*******67 375*******68" },
+    { "in": "375291234567 375291234568 375291234569", "out": "375*******67 375*******68 375*******69" },
+    { "in": "call 375291234567 42 now", "out": "call 375*******67 42 now" },
     { "in": "", "out": "" }
   ]
 }

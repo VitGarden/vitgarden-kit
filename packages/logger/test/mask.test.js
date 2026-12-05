@@ -258,7 +258,7 @@ test('AC-13: секреты в query и JWT скрыты и в строке бе
   assert.equal(out.lines[0].auth, '[REDACTED]')
 })
 
-// Сценарий AC-17: каждая форма секрета в URL и тексте и то, во что она превращается.
+// Сценарий AC-20: каждая форма секрета в URL и тексте и то, во что она превращается.
 const URL_SECRETS = [
   ['https://x.by/cb#access_token=abc&state=1', 'https://x.by/cb#access_token=[REDACTED]&state=1'],
   ['https://x.by/cb;token=abc?page=2', 'https://x.by/cb;token=[REDACTED]?page=2'],
@@ -268,14 +268,19 @@ const URL_SECRETS = [
     'https://s3.amazonaws.com/b/k?X-Amz-Signature=abc&X-Amz-Expires=60',
     'https://s3.amazonaws.com/b/k?X-Amz-Signature=[REDACTED]&X-Amz-Expires=60',
   ],
+  [
+    'https://s3.amazonaws.com/b/k?X-Amz-Credential=abc&X-Amz-Expires=60',
+    'https://s3.amazonaws.com/b/k?X-Amz-Credential=[REDACTED]&X-Amz-Expires=60',
+  ],
+  ['https://x.by/cb?code=abc&auth=xyz&key=k', 'https://x.by/cb?code=[REDACTED]&auth=[REDACTED]&key=[REDACTED]'],
   ['https://x.by/oauth?code=abc&state=1', 'https://x.by/oauth?code=[REDACTED]&state=1'],
-  ['https://x.by/a?auth=abc&page=2', 'https://x.by/a?auth=[REDACTED]&page=2'],
   ['https://maps.x.by/js?key=abc&v=3', 'https://maps.x.by/js?key=[REDACTED]&v=3'],
   ['https://x.by/ws?jwt=abc', 'https://x.by/ws?jwt=[REDACTED]'],
+  ['retry with jwt=abc now', 'retry with jwt=[REDACTED] now'],
   ['https://user:pass@host/path?page=2', 'https://[REDACTED]@host/path?page=2'],
 ]
 
-test('AC-17: секреты в URL скрыты в msg, err.message и поле-строке, остальной URL не меняется', () => {
+test('AC-20: секреты в URL скрыты в msg, err.message и поле-строке, остальной URL не меняется', () => {
   for (const [input, expected] of URL_SECRETS) {
     const line = loggedError(new Error(`fetch ${input} failed`), `GET ${input}`)
     assert.equal(line.msg, `GET ${expected}`, input)
@@ -284,7 +289,7 @@ test('AC-17: секреты в URL скрыты в msg, err.message и поле-
   }
 })
 
-test('AC-17: ключ в верхнем регистре', () => {
+test('AC-20: ключ в верхнем регистре', () => {
   assert.equal(scrub('/cb#ACCESS_TOKEN=abc'), '/cb#ACCESS_TOKEN=[REDACTED]')
   assert.equal(scrub('/cb;TOKEN=abc'), '/cb;TOKEN=[REDACTED]')
   assert.equal(scrub('/s3?x-amz-signature=abc'), '/s3?x-amz-signature=[REDACTED]')
@@ -295,19 +300,40 @@ test('AC-17: ключ в верхнем регистре', () => {
   assert.equal(scrub('/a?%54OKEN=abc'), '/a?%54OKEN=[REDACTED]')
 })
 
-test('AC-17: параметр в конце строки', () => {
+test('AC-20: параметр в конце строки', () => {
   assert.equal(scrub('done token=abc'), 'done token=[REDACTED]')
   assert.equal(scrub('/cb#access_token=abc'), '/cb#access_token=[REDACTED]')
   assert.equal(scrub('/a?page=2;key=abc'), '/a?page=2;key=[REDACTED]')
 })
 
-test('AC-17: безопасные ключи не трогаются', () => {
+test('AC-20: безопасные ключи URL не трогаются', () => {
   const safe = 'https://x.by/a?page=2&sort=name&utm_source=mail#section=top;view=grid and retry=3'
   assert.equal(scrub(safe), safe)
   assert.equal(
     scrub('https://x.by/a?author=ivan&keyword=lamp&barcode=1'),
     'https://x.by/a?author=ivan&keyword=lamp&barcode=1'
   )
+})
+
+// Обычный текст вида ключ=значение: code, auth и key — не секреты вне URL, а секретные
+// ключи совпадают только по точному имени.
+const PLAIN_PAIRS = 'failed with code=404, auth=ok, key=lead:5, tokens=5, maxTokens=100'
+
+test('AC-20: обычный текст ключ=значение не искажается в msg, err.message и поле-строке', () => {
+  const line = loggedError(new Error(PLAIN_PAIRS), PLAIN_PAIRS)
+  assert.equal(line.msg, PLAIN_PAIRS)
+  assert.equal(line.err.message, PLAIN_PAIRS)
+  assert.equal(logged({ note: PLAIN_PAIRS }).note, PLAIN_PAIRS)
+})
+
+test('AC-20: code=500 в тексте ошибки сохраняется', () => {
+  const line = loggedError(new Error('Bitrix responded with code=500'))
+  assert.equal(line.err.message, 'Bitrix responded with code=500')
+  assert.equal(line.msg, 'Bitrix responded with code=500')
+})
+
+test('AC-20: code, auth и key в тексте не скрываются и в верхнем регистре, секреты в том же тексте — скрываются', () => {
+  assert.equal(scrub('CODE=500 AUTH=ok KEY=lead:5 token=abc'), 'CODE=500 AUTH=ok KEY=lead:5 token=[REDACTED]')
 })
 
 test('AC-18: телефон после tel: и сразу после двоеточия', () => {
@@ -320,4 +346,66 @@ test('AC-18: телефон после tel: и сразу после двоет�
 test('AC-18: время и порт не задеваются', () => {
   const text = 'at 10:05:11 on host:8080 and :8080, build 375291234567:8080'
   assert.equal(logged({}, text).msg, text)
+})
+
+// Сценарий AC-21: значение в кавычках скрывается вместе с кавычками внутри, сами кавычки и
+// прочий текст остаются.
+const QUOTED_SECRETS = [
+  ['token="abc def"', 'token="[REDACTED]"'],
+  ["password='abc'", "password='[REDACTED]'"],
+  ['password: abc', 'password: [REDACTED]'],
+  ['{"token":"abc","page":2}', '{"token":"[REDACTED]","page":2}'],
+]
+
+test('AC-21: секреты в кавычках, после двоеточия и в JSON скрыты в msg, err.message и поле-строке', () => {
+  for (const [input, expected] of QUOTED_SECRETS) {
+    const line = loggedError(new Error(`sent ${input} failed`), `got ${input} back`)
+    assert.equal(line.msg, `got ${expected} back`, input)
+    assert.equal(line.err.message, `sent ${expected} failed`, input)
+    assert.equal(logged({ note: input }).note, expected, input)
+  }
+})
+
+test('AC-21: экранированная кавычка внутри значения', () => {
+  assert.equal(scrub('token="ab\\"c d" then'), 'token="[REDACTED]" then')
+  assert.equal(scrub("password='it\\'s x' then"), "password='[REDACTED]' then")
+  assert.equal(JSON.parse(scrub(JSON.stringify({ token: 'a"b c', page: 2 }))).page, 2)
+})
+
+test('AC-21: JSON с пробелами вокруг двоеточия', () => {
+  assert.equal(
+    scrub('body { "token" : "abc" , "page" : 2, "password":"p" }'),
+    'body { "token" : "[REDACTED]" , "page" : 2, "password":"[REDACTED]" }'
+  )
+})
+
+test('AC-21: несекретные значения в кавычках и через двоеточие не меняются, секрет внутри них скрыт', () => {
+  assert.equal(scrub('status: ok, "page": 2, at 10:05:11'), 'status: ok, "page": 2, at 10:05:11')
+  assert.equal(scrub('url="https://x.by/?token=abc"'), 'url="https://x.by/?token=[REDACTED]"')
+})
+
+const JWE =
+  'eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGe.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ'
+
+test('AC-24: JWE из пяти частей и два номера подряд маскируются', () => {
+  const line = logged({ note: `session ${JWE}` }, `call 375291234567 375291234568 with ${JWE}`)
+  assert.equal(line.msg, 'call 375*******67 375*******68 with [REDACTED]')
+  assert.equal(line.note, 'session [REDACTED]')
+})
+
+test('AC-24: JWE с пустым ключом', () => {
+  assert.equal(scrub('jwe eyJhbGciOiJkaXIifQ..aXY.Y2lwaGVy.dGFn ok'), 'jwe [REDACTED] ok')
+})
+
+test('AC-24: три номера подряд', () => {
+  assert.equal(
+    logged({}, 'call 375291234567 375291234568 375291234569').msg,
+    'call 375*******67 375*******68 375*******69'
+  )
+  assert.equal(scrub('8 912 345 67 89 8 912 345 67 90'), '891******89 891******90')
+})
+
+test('AC-24: номер и число через пробел — число не меняется', () => {
+  assert.equal(logged({}, 'call 375291234567 42 now').msg, 'call 375*******67 42 now')
+  assert.equal(scrub('order 100234 375291234567'), 'order 100234 375*******67')
 })

@@ -306,6 +306,9 @@ const LONG_STRINGS = {
   'много почт подряд': 'ivan.petrov@gmail.com '.repeat(LONG / 22),
   'домен из точек после @': `a@${'b.'.repeat(LONG / 2)}`,
   'ключи без =': '&a'.repeat(LONG / 2),
+  'короткие числа через пробел': '1 '.repeat(LONG / 2),
+  'незакрытые кавычки после секретного ключа': 'token="'.repeat(LONG / 7),
+  'пары через двоеточие': 'a:'.repeat(LONG / 2),
 }
 
 for (const [name, text] of Object.entries(LONG_STRINGS)) {
