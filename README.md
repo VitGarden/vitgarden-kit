@@ -44,6 +44,74 @@
 `pnpm release` спрашивает всё в терминале; `/vg-release-cut` запускает его с флагами
 (`--help` — их список) после проверки задач и одобрения плана.
 
+## Логи
+
+`@vitgarden-dev/logger` — одна JSON-строка на запись в stdout и маскировка секретов и персональных
+данных. Формат и уровень сервис сам не настраивает: уровень — `LOG_LEVEL`, по умолчанию `info`.
+
+```sh
+pnpm add @vitgarden-dev/logger
+```
+
+```ts
+import { createLogger, logUnmasked } from '@vitgarden-dev/logger'
+
+const log = createLogger({ context: 'LeadService' })
+log.info({ leadId: 5 }, 'Lead saved')
+log.error({ err }, 'Lead not delivered to Bitrix')
+```
+
+`msg` — английская константа без подстановок, данные — полями. Почта, телефон и имя маскируются
+частично, адрес и свободный текст — целиком, секреты — `[REDACTED]`. Свои ключи-секреты —
+`createLogger({ redactKeys: ['webhookUrl'] })`. Строку без маскировки персональных данных
+(сбой доставки заявки) пишет только `logUnmasked(log, 'error', { lead }, 'Lead not sent')`.
+Те же правила отдельно — `maskEmail`, `maskPhone`, `maskName`, `scrub`.
+
+NestJS (`pnpm add nestjs-pino pino-http`):
+
+```ts
+import { LoggerModule, Logger } from 'nestjs-pino'
+import { nestLoggerParams } from '@vitgarden-dev/logger/nest'
+
+@Module({ imports: [LoggerModule.forRoot(nestLoggerParams())] })
+export class AppModule {}
+
+const app = await NestFactory.create(AppModule, { bufferLogs: true })
+app.useLogger(app.get(Logger))
+```
+
+Express (`pnpm add pino-http`): `app.use(pinoHttp(httpLoggerOptions()))`, `httpLoggerOptions`
+из корня пакета.
+
+Strapi 5 — `config/logger.ts` и выключенный баннер запуска (`config/server.ts`:
+`logger: { startup: { enabled: false } }`):
+
+```ts
+import { strapiLoggerConfig } from '@vitgarden-dev/logger/strapi'
+
+export default strapiLoggerConfig({ context: 'strapi' })
+```
+
+Next.js — `instrumentation.ts`. Пакет загружается только в рантайме nodejs: edge-сборка его не тянет.
+
+```ts
+import type { Instrumentation } from 'next'
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { register } = await import('@vitgarden-dev/logger/next')
+    register()
+  }
+}
+
+export const onRequestError: Instrumentation.onRequestError = async (...args) => {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { onRequestError } = await import('@vitgarden-dev/logger/next')
+    onRequestError(...args)
+  }
+}
+```
+
 ## Prettier
 
 ```sh
