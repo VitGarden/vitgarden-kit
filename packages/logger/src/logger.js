@@ -4,7 +4,7 @@ const pino = require('pino')
 const format = require('quick-format-unescaped')
 
 const { scrub, scrubSecrets } = require('./mask')
-const { sanitize, serializeErr } = require('./sanitize')
+const { sanitize, serializeErr, UNSERIALIZABLE } = require('./sanitize')
 
 const LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']
 const UNMASKED = Symbol('vitgarden.logger.unmasked')
@@ -37,7 +37,10 @@ function prepareArgs(args, redactKeys) {
   // объект, и это уходит под маскировку вместе со всем msg.
   const substitute = (arg) => {
     if (arg === null || typeof arg !== 'object') return arg
-    const copy = sanitize(arg, { redactKeys, unmasked })
+    // Обёртка — чтобы бросающий объект целиком стал пометкой, как в поле записи. Пустой
+    // ключ не совпадёт ни с одним правилом маскировки по ключу.
+    const copy = sanitize({ '': arg }, { redactKeys, unmasked })['']
+    if (copy === UNSERIALIZABLE) return copy
     if (copy !== null && typeof copy === 'object') {
       Object.defineProperty(copy, 'toString', { value: () => stringOf(arg) })
     }
@@ -57,7 +60,7 @@ function stringOf(value) {
   try {
     return String(value)
   } catch {
-    return Object.prototype.toString.call(value)
+    return UNSERIALIZABLE
   }
 }
 
@@ -79,10 +82,9 @@ function pinoOptions(options = {}) {
     errorKey: 'err',
     // formatters.log уже привёл err к виду { type, message, … } с учётом unmasked;
     // сериализатор ловит только то, что пришло мимо него.
-    serializers: { err: (err) => (isSerialized(err) ? err : serializeErr(err)) },
+    serializers: { err: serializeErrOnce },
     formatters: {
       level: (label) => ({ level: label }),
-      bindings: (bindings) => sanitize(bindings, { redactKeys }),
       log: (obj) => markSerialized(sanitize(obj, { redactKeys, unmasked: obj[UNMASKED] === true })),
     },
     hooks: {
@@ -104,19 +106,93 @@ function markSerialized(obj) {
 
 const isSerialized = (err) => err !== null && typeof err === 'object' && err[SERIALIZED] === true
 
+function serializeErrOnce(err) {
+  return isSerialized(err) ? err : serializeErr(err)
+}
+
 function createLogger(options = {}) {
   const destination = options.destination || pino.destination({ dest: 1, sync: true })
-  return maskBindings(pino(pinoOptions(options), destination), options.redactKeys)
+  const logger = pino(pinoOptions(options), destination)
+  guardInternals(logger, options.redactKeys)
+  return maskBindings(logger, options.redactKeys)
+}
+
+// Привязки и сериализаторы pino хранит в символах инстанса и пишет как есть: привязки
+// child() и setBindings() минуют formatters, а serializers выполняются после
+// formatters.log и могут вернуть что угодно. Аксессоры на корне наследуют все потомки,
+// поэтому маскировку не обходят ни вызов через прототип, ни serializers из опций child().
+function guardInternals(logger, redactKeys) {
+  const { chindingsSym, serializersSym, msgPrefixSym } = pino.symbols
+  guard(logger, chindingsSym, (chindings) => maskChindings(chindings, redactKeys))
+  guard(logger, serializersSym, (serializers) => maskSerializers(serializers, redactKeys))
+  guard(logger, msgPrefixSym, (prefix) => (typeof prefix === 'string' ? scrub(prefix) : prefix))
+}
+
+function guard(logger, symbol, mask) {
+  const store = Symbol(symbol.description)
+  const initial = logger[symbol]
+  delete logger[symbol]
+  Object.defineProperty(logger, symbol, {
+    configurable: true,
+    get() {
+      return this[store]
+    },
+    set(value) {
+      Object.defineProperty(this, store, { value: mask(value), writable: true, configurable: true })
+    },
+  })
+  logger[symbol] = initial
+}
+
+// Готовые привязки — фрагмент JSON вида ,"ключ":значение,…
+function maskChindings(chindings, redactKeys) {
+  if (typeof chindings !== 'string' || chindings === '') return chindings
+  let bindings
+  try {
+    bindings = JSON.parse(`{${chindings.slice(1)}}`)
+  } catch {
+    return `,"bindings":"${UNSERIALIZABLE}"`
+  }
+  const json = JSON.stringify(sanitize(bindings, { redactKeys }))
+  return json === '{}' ? '' : `,${json.slice(1, -1)}`
+}
+
+const maskedSerializers = new WeakSet()
+const serializerViews = new WeakSet()
+
+// pino дописывает serializers из опций child() в объект уже после присваивания — поэтому
+// не копия, а представление, которое оборачивает функцию при чтении.
+function maskSerializers(serializers, redactKeys) {
+  if (serializers === null || typeof serializers !== 'object' || serializerViews.has(serializers)) {
+    return serializers
+  }
+  const wrapped = new Map()
+  const view = new Proxy(serializers, {
+    get(target, key) {
+      const serializer = target[key]
+      if (typeof key !== 'string' || typeof serializer !== 'function') return serializer
+      if (serializer === serializeErrOnce || maskedSerializers.has(serializer)) return serializer
+      if (!wrapped.has(serializer)) wrapped.set(serializer, maskSerializer(key, serializer, redactKeys))
+      return wrapped.get(serializer)
+    },
+  })
+  serializerViews.add(view)
+  return view
+}
+
+function maskSerializer(key, serializer, redactKeys) {
+  const masked = (value) => sanitize({ [key]: serializer(value) }, { redactKeys })[key]
+  maskedSerializers.add(masked)
+  return masked
 }
 
 // formatters.bindings pino применяет только к base: привязки child() и setBindings() он пишет
-// как есть. Потомки создаются через Object.create(родитель) и наследуют обёртки.
+// как есть. Маскируем их до pino, чтобы бросающий геттер не уронил вызов: потомки создаются
+// через Object.create(родитель) и наследуют обёртки.
 function maskBindings(logger, redactKeys) {
   const { child, setBindings } = logger
   logger.child = function (bindings, options) {
-    // msgPrefix pino дописывает к msg уже после хуков — маскируем его здесь.
-    const prefix = options && typeof options.msgPrefix === 'string' ? { msgPrefix: scrub(options.msgPrefix) } : {}
-    return child.call(this, sanitize(bindings, { redactKeys }), options && { ...options, ...prefix })
+    return child.call(this, sanitize(bindings, { redactKeys }), options)
   }
   logger.setBindings = function (bindings) {
     return setBindings.call(this, sanitize(bindings, { redactKeys }))

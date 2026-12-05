@@ -369,3 +369,105 @@ test('AC-19: обычные числа через %d и %s не меняются
   log.info('order %d at %d took %s ms', 100234, 1733400000000, 1234)
   assert.equal(out.lines[0].msg, 'order 100234 at 1733400000000 took 1234 ms')
 })
+
+const throwing = () => ({
+  id: 7,
+  get email() {
+    throw new Error('getter failed')
+  },
+})
+const throwingProxy = () =>
+  new Proxy(
+    { email: 'ivan@x.by' },
+    {
+      get() {
+        throw new Error('proxy failed')
+      },
+    }
+  )
+
+test('AC-22: бросающий геттер и Proxy в поле — [Unserializable], прочие поля пишутся', () => {
+  const { log, out } = logger()
+  assert.doesNotThrow(() => log.info({ user: throwing(), proxy: throwingProxy(), leadId: 5 }, 'x'))
+  const [line] = out.lines
+  assert.equal(line.user, '[Unserializable]')
+  assert.equal(line.proxy, '[Unserializable]')
+  assert.equal(line.leadId, 5)
+  assert.equal(line.msg, 'x')
+})
+
+test('AC-22: бросающий геттер и Proxy в привязке child()', () => {
+  const { log, out } = logger()
+  assert.doesNotThrow(() => log.child({ user: throwing(), proxy: throwingProxy(), requestId: 'r1' }).info('x'))
+  const [line] = out.lines
+  assert.equal(line.user, '[Unserializable]')
+  assert.equal(line.proxy, '[Unserializable]')
+  assert.equal(line.requestId, 'r1')
+})
+
+test('AC-22: бросающий геттер и Proxy аргументом %s', () => {
+  const { log, out } = logger()
+  assert.doesNotThrow(() => log.info({ leadId: 5 }, 'got %s and %s', throwingProxy(), throwing()))
+  assert.doesNotThrow(() => log.info('got %j', throwing()))
+  const [first, second] = out.lines
+  assert.equal(first.msg, 'got [Unserializable] and [Unserializable]')
+  assert.equal(first.leadId, 5)
+  assert.equal(second.msg, "got '[Unserializable]'")
+})
+
+test('AC-22: вложенный бросающий геттер — пометка на месте объекта, соседи пишутся', () => {
+  const { log, out } = logger()
+  assert.doesNotThrow(() => log.info({ lead: { id: 5, contact: throwing(), email: 'ivan@x.by' } }, 'x'))
+  assert.deepEqual(out.lines[0].lead, { id: 5, contact: '[Unserializable]', email: 'i***@x.by' })
+})
+
+const USER = { email: 'ivan.petrov@gmail.com', token: 'abc' }
+
+test('AC-23: serializers из опций child() не обходят маскировку', () => {
+  const { log, out } = logger()
+  log.child({}, { serializers: { user: (u) => u } }).info({ user: USER }, 'x')
+  log.child({ user: USER }, { serializers: { user: (u) => u } }).info('y')
+  const [field, binding] = out.lines
+  assert.deepEqual(field.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+  assert.deepEqual(binding.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+})
+
+test('AC-23: вызов pino-метода через прототип не обходит маскировку', () => {
+  const { log, out } = logger()
+  const proto = Object.getPrototypeOf(log)
+  proto.child.call(log, { user: USER }).info('x')
+  const child = proto.child.call(log, {}, { serializers: { user: (u) => u }, msgPrefix: 'ivan@x.by ' })
+  child.info({ user: USER }, 'y')
+  proto.setBindings.call(child, { user: USER })
+  child.info('z')
+  const [first, second, third] = out.lines
+  assert.deepEqual(first.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+  assert.deepEqual(second.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+  assert.equal(second.msg, 'i***@x.by y')
+  assert.deepEqual(third.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
+})
+
+// Serializer получает уже замаскированное значение, но может добавить своё — его вывод
+// маскируется ещё раз.
+const LEAKED = 'ivan.petrov@gmail.com token=abc'
+
+test('AC-23: serializer, возвращающий строку', () => {
+  const { log, out } = logger()
+  log.child({}, { serializers: { user: () => LEAKED } }).info({ user: USER }, 'x')
+  assert.equal(out.lines[0].user, 'i***@gmail.com token=[REDACTED]')
+})
+
+test('AC-23: serializer, возвращающий вложенный объект', () => {
+  const { log, out } = logger()
+  const serializers = {
+    user: (u) => ({ profile: { contact: { email: 'ivan.petrov@gmail.com', token: 'abc' } }, id: u.id }),
+  }
+  log.child({}, { serializers }).info({ user: { id: 5 } }, 'x')
+  log.child({ user: { id: 6 } }, { serializers }).info('y')
+  for (const [line, id] of [
+    [out.lines[0], 5],
+    [out.lines[1], 6],
+  ]) {
+    assert.deepEqual(line.user, { profile: { contact: { email: 'i***@gmail.com', token: '[REDACTED]' } }, id })
+  }
+})
