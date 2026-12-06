@@ -213,13 +213,14 @@ test('AC-12: unmasked не протекает в child-логгер', () => {
 })
 
 const BOUND = { apiKey: 'k', token: 't', email: 'ivan@x.by', url: '/a' }
-const BOUND_MASK = { redact: ['apiKey'], email: ['email'] }
+const BOUND_MASK = { redact: ['apiKey', 'token'], email: ['email'] }
 
 test('AC-15: привязки child() маскируются как поля', () => {
   const { log, out } = logger({ mask: BOUND_MASK })
   log.child(BOUND).info('x')
   const [line] = out.lines
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
   assert.equal(line.url, '/a')
   assert.equal(line.msg, 'x')
@@ -232,6 +233,7 @@ test('AC-15: вложенный child от child', () => {
   assert.equal(line.leadId, 5)
   assert.equal(line.url, '/a')
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
   assert.equal(line.customer_phone, '+375*******67')
 })
@@ -257,11 +259,12 @@ test('AC-15: привязки /nest и /next (requestId, context) не иска�
 })
 
 test('AC-15: unmasked-вызов на child — redact всё равно [REDACTED]', () => {
-  const { log, out } = logger({ mask: { ...BOUND_MASK, ...LEAD_MASK, redact: ['apiKey', 'lead.apiKey'] } })
+  const { log, out } = logger({ mask: { ...BOUND_MASK, ...LEAD_MASK, redact: ['apiKey', 'token', 'lead.apiKey'] } })
   logUnmasked(log.child(BOUND), 'error', { lead: lead() }, 'Lead not sent')
   const [line] = out.lines
   assert.equal(line.unmasked, true)
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.lead.apiKey, '[REDACTED]')
   assert.equal(line.lead.phone, '+375 29 123-45-67')
 })
