@@ -17,6 +17,9 @@ Claude Code `vitgarden` с workflow-командами задач. Сюда же
 - **Плагины из проектов — peer-зависимости** (`eslint-config-next`, `typescript-eslint`,
   `@eslint/js`): их версию держит проект, вместе с `next` и `eslint`. Свои — `simple-import-sort`,
   `import-x` — обычные зависимости.
+- **`@vitgarden-dev/logger` — CommonJS с ручными `.d.ts`.** Его подключают Nest, Strapi и jest
+  в CommonJS с `moduleResolution: node10`, поэтому подпути продублированы в `typesVersions`,
+  а `.d.ts` не используют синтаксис новее TypeScript 4.9 — это проверяет `pnpm test`.
 - **CI на `ubuntu-latest`, не на раннере организации:** у публичного репо PR из форка
   выполнил бы чужой код на общем раннере.
 

@@ -44,6 +44,82 @@
 `pnpm release` спрашивает всё в терминале; `/vg-release-cut` запускает его с флагами
 (`--help` — их список) после проверки задач и одобрения плана.
 
+## Логи
+
+`@vitgarden-dev/logger` — одна JSON-строка на запись в stdout и маскировка по путям полей. Формат
+пакет держит сам, а уровень и что маскировать задаёт сервис: без `level` — `info`, без `mask` не
+маскируется ничего. `LOG_LEVEL` пакет не читает — сервис передаёт его сам.
+
+```sh
+pnpm add @vitgarden-dev/logger
+```
+
+```ts
+import { createLogger, logUnmasked } from '@vitgarden-dev/logger'
+
+const log = createLogger({
+  context: 'LeadService',
+  level: 'debug',
+  mask: {
+    email: ['customer.email'],
+    phone: ['customer.phone', 'items[*].phone'],
+    name: ['customer.name'],
+    redact: ['token', 'customer.address', '*.apiKey'],
+  },
+})
+log.info({ leadId: 5 }, 'Lead saved')
+log.error({ err }, 'Lead not delivered to Bitrix')
+```
+
+Те же `level` и `mask` принимают `nestLoggerParams`, `httpLoggerOptions`, `strapiLoggerConfig` и
+`register` из `/next`. Стратегии, пути и примеры строк —
+[`packages/logger/CLAUDE.md`](packages/logger/CLAUDE.md).
+
+NestJS (`pnpm add nestjs-pino pino-http`):
+
+```ts
+import { LoggerModule, Logger } from 'nestjs-pino'
+import { nestLoggerParams } from '@vitgarden-dev/logger/nest'
+
+@Module({ imports: [LoggerModule.forRoot(nestLoggerParams({ level, mask }))] })
+export class AppModule {}
+
+const app = await NestFactory.create(AppModule, { bufferLogs: true })
+app.useLogger(app.get(Logger))
+```
+
+Express (`pnpm add pino-http`): `app.use(pinoHttp(httpLoggerOptions({ level, mask })))`, `httpLoggerOptions`
+из корня пакета.
+
+Strapi 5 — `config/logger.ts` и выключенный баннер запуска (`config/server.ts`:
+`logger: { startup: { enabled: false } }`):
+
+```ts
+import { strapiLoggerConfig } from '@vitgarden-dev/logger/strapi'
+
+export default strapiLoggerConfig({ context: 'strapi', level, mask })
+```
+
+Next.js — `instrumentation.ts`. Пакет загружается только в рантайме nodejs: edge-сборка его не тянет.
+
+```ts
+import type { Instrumentation } from 'next'
+
+export async function register() {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { register } = await import('@vitgarden-dev/logger/next')
+    register({ level, mask })
+  }
+}
+
+export const onRequestError: Instrumentation.onRequestError = async (...args) => {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { onRequestError } = await import('@vitgarden-dev/logger/next')
+    onRequestError(...args)
+  }
+}
+```
+
 ## Prettier
 
 ```sh
