@@ -102,3 +102,11 @@ test('AC-8: Error в meta попадает в err, поля ошибки не п
   }
   assert.equal(lines[1].leadId, 5)
 })
+
+test('AC-8: поля meta не перезаписывают time, context и msg', () => {
+  const [line] = strapi(`log.info('Lead saved', { time: 'zzz', context: 'evil', msg: 'other', leadId: 5 })`)
+  assert.match(line.time, /Z$/)
+  assert.equal(line.context, 'strapi')
+  assert.equal(line.msg, 'Lead saved')
+  assert.equal(line.leadId, 5)
+})

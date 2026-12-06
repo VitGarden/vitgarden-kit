@@ -15,7 +15,8 @@ function serializeErr(value, seen = new WeakSet()) {
 
   const out = {
     type: errType(value),
-    message: typeof value.message === 'string' ? value.message : safeString(value),
+    // Объект без message целиком в строку не кладём: пути mask внутри строки не сработают.
+    message: typeof value.message === 'string' ? value.message : '[Object]',
   }
   if (typeof value.stack === 'string') out.stack = value.stack
   if (typeof value.code === 'string' || typeof value.code === 'number') out.code = value.code
@@ -28,14 +29,6 @@ function errType(value) {
   if (!(value instanceof Error) && typeof value.type === 'string') return value.type
   if (typeof value.name === 'string' && value.name !== '') return value.name
   return value.constructor && value.constructor.name ? value.constructor.name : 'Object'
-}
-
-function safeString(value) {
-  try {
-    return JSON.stringify(sanitize(value)) ?? String(value)
-  } catch {
-    return String(value)
-  }
 }
 
 // Приводит запись к виду, который можно безопасно сериализовать: ошибки — в { type, message, … },

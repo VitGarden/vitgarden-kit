@@ -169,6 +169,27 @@ test('AC-2: не-Error в err', () => {
   assert.deepEqual(obj.err, { type: 'Object', message: 'Bad gateway', code: 502 })
 })
 
+test('AC-1: msg не строкой после полей — строка и валидный JSON', () => {
+  const { log, out } = logger({ mask: { redact: ['token'] } })
+  log.info({ leadId: 5 }, { token: 'tok' })
+  log.info({ leadId: 5 }, Symbol('s'))
+  log.info({ leadId: 5 }, 5)
+  assert.deepEqual(
+    out.lines.map((line) => line.msg),
+    ['[Object]', 'Symbol(s)', '5']
+  )
+  assert.equal(out.text.includes('tok'), false)
+})
+
+test('AC-2: объект без message в err и cause не выводит своё содержимое', () => {
+  const { log, out } = logger({ mask: { email: ['email'], redact: ['token'] } })
+  log.error({ err: { email: 'ivan@x.by', token: 'T' } }, 'Object thrown')
+  log.error({ err: new Error('x', { cause: { email: 'ivan@x.by' } }) }, 'Cause object')
+  const [obj, cause] = out.lines
+  assert.deepEqual(obj.err, { type: 'Object', message: '[Object]' })
+  assert.deepEqual(cause.err.cause, { type: 'Object', message: '[Object]' })
+})
+
 test('AC-2: Error первым аргументом попадает в err', () => {
   const { log, out } = logger()
   log.error(new AxiosError('Request failed with status code 502'), 'Lead not delivered to Bitrix')

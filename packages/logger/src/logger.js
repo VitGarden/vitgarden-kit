@@ -18,8 +18,20 @@ function resolveLevel(level) {
 // не прочитать, уронил бы вызов — такой заменяем пометкой, как в поле записи.
 function readableArgs(args) {
   const from = typeof args[0] === 'string' ? 1 : 2
+  // msg после объекта полей pino пишет как есть: объект ушёл бы в строку мимо redact, символ —
+  // невалидным JSON.
+  if (from === 2 && args.length > 1 && typeof args[1] !== 'string') args = [args[0], text(args[1]), ...args.slice(2)]
   if (args.length <= from) return args
   return args.map((arg, i) => (i < from ? arg : readable(arg)))
+}
+
+function text(value) {
+  if (value === undefined) return value
+  try {
+    return typeof value === 'object' && value !== null ? '[Object]' : String(value)
+  } catch {
+    return UNSERIALIZABLE
+  }
 }
 
 function readable(value) {

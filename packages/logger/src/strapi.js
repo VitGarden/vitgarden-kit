@@ -53,7 +53,8 @@ function toRecord(info, options) {
 
   if (!(info instanceof Error)) {
     // winston копирует в info перечислимые поля ошибки из meta — у axios это config и response.
-    const skip = new Set(['level', 'message', 'stack', ...(err ? Object.keys(err) : [])])
+    // Служебные поля строки meta не перезаписывает.
+    const skip = new Set(['level', 'message', 'stack', 'time', 'context', 'msg', ...(err ? Object.keys(err) : [])])
     const fields = {}
     for (const key of Object.keys(info)) if (!skip.has(key)) fields[key] = info[key]
     Object.assign(record, sanitize(fields))
