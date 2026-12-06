@@ -173,6 +173,19 @@ test('AC-25: ключи по подстроке: customer_phone, user_email', ()
   assert.equal(line.user_email, 'i***@gmail.com')
 })
 
+test('AC-25: массив под ключом почты или телефона — поэлементно, объект — [REDACTED]', () => {
+  const line = logged({
+    emails: ['ivan.petrov@gmail.com', 'a@b.by'],
+    phones: ['+375 29 123-45-67'],
+    email: { value: 'ivan.petrov@gmail.com' },
+    emailVerified: true,
+  })
+  assert.deepEqual(line.emails, ['i***@gmail.com', 'a***@b.by'])
+  assert.deepEqual(line.phones, ['+375*******67'])
+  assert.equal(line.email, '[REDACTED]')
+  assert.equal(line.emailVerified, true)
+})
+
 test('AC-26: распространённые имена секретов и ключ из redactKeys — [REDACTED]', () => {
   const keys = ['pwd', 'session', 'sid', 'PHPSESSID', 'x-auth-token', 'db_password', 'secret_key', 'webhookUrl']
   const line = logged(Object.fromEntries(keys.map((key) => [key, 'v'])), 'Logged', { redactKeys: ['webhookUrl'] })

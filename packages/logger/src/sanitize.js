@@ -59,7 +59,8 @@ function walk(value, ctx, seen, depth) {
 
 function walkObject(value, ctx, seen, depth) {
   if (value instanceof Error) return serializeErr(value)
-  if (value instanceof Date) return value
+  // Копия: свой toJSON у Date JSON.stringify вызвал бы уже после маскировки.
+  if (value instanceof Date) return new Date(value.getTime())
   // Содержимое буфера — чаще всего тело запроса или файла: в лог только размер.
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[binary ${value.byteLength} bytes]`
   if (seen.has(value)) return '[Circular]'
@@ -102,7 +103,11 @@ function walkEntry(key, value, ctx, seen, depth) {
   if (typeof value === 'string' || typeof value === 'number') {
     return kind === 'phone' ? maskPhone(value) : maskEmail(String(value))
   }
-  return walk(value, ctx, seen, depth + 1)
+  if (typeof value !== 'object') return value
+  // emails: [...] — каждый элемент маскируется как значение ключа; объект под ключом
+  // почты или телефона частично не скрыть — целиком, как у имени.
+  if (Array.isArray(value)) return value.map((item) => walkEntry(key, item, ctx, seen, depth + 1))
+  return REDACTED
 }
 
 module.exports = { sanitize, serializeErr, UNSERIALIZABLE }

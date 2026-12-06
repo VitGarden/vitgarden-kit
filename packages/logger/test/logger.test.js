@@ -273,6 +273,14 @@ test('AC-3: свой toJSON не обходит маскировку по клю
   assert.equal(line.leadId, 5)
 })
 
+test('AC-3: свой toJSON у Date не обходит маскировку', () => {
+  const { log, out } = logger()
+  const at = new Date('2026-12-06T10:00:00.000Z')
+  at.toJSON = () => 'password=X'
+  log.info({ at }, 'x')
+  assert.equal(out.lines[0].at, '2026-12-06T10:00:00.000Z')
+})
+
 const throwing = () => ({
   id: 7,
   get email() {
