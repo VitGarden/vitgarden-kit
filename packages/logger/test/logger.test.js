@@ -36,26 +36,31 @@ test('AC-1: запись — одна JSON-строка с time, level, msg и c
   assert.equal('hostname' in line, false)
 })
 
-test('AC-1: debug при уровне по умолчанию не пишется', () => {
+test('AC-1: без level debug не пишется', () => {
   const { log, out } = logger()
   log.debug('Cache miss')
   assert.equal(out.text, '')
 })
 
-test('AC-1: LOG_LEVEL=debug пишет debug', () => {
-  const { log, out } = logger({}, { LOG_LEVEL: 'debug' })
+test('AC-1: level: debug пишет debug', () => {
+  const { log, out } = logger({ level: 'debug' })
   log.debug('Cache miss')
   assert.equal(out.lines[0].level, 'debug')
 })
 
-test('AC-1: неизвестный LOG_LEVEL — уровень info без падения', () => {
-  const { log, out } = logger({}, { LOG_LEVEL: 'verbose' })
+test('AC-1: LOG_LEVEL пакет сам не читает', () => {
+  const { log, out } = logger({}, { LOG_LEVEL: 'debug' })
   log.debug('Cache miss')
   log.info('Lead saved')
   assert.deepEqual(
     out.lines.map((line) => line.level),
     ['info']
   )
+})
+
+test('AC-1: неизвестный уровень — ошибка создания логгера', () => {
+  assert.throws(() => createLogger({ level: 'verbose', destination: capture() }), /unknown level "verbose"/)
+  assert.throws(() => createLogger({ level: 'INFO', destination: capture() }), /unknown level/)
 })
 
 test('AC-1: перевод строки в msg не рвёт строку', () => {
@@ -176,9 +181,10 @@ test('AC-2: Error первым аргументом попадает в err', ()
 })
 
 const lead = () => ({ name: 'Ivan Petrov', phone: '+375 29 123-45-67', apiKey: 'k' })
+const LEAD_MASK = { name: ['lead.name'], phone: ['lead.phone'], redact: ['lead.apiKey'] }
 
-test('AC-12: запись без маскировки — данные как есть, unmasked: true, секреты скрыты', () => {
-  const { log, out } = logger({ context: 'LeadService' })
+test('AC-12: запись без маскировки — данные как есть, unmasked: true, пути mask.redact скрыты', () => {
+  const { log, out } = logger({ context: 'LeadService', mask: LEAD_MASK })
   logUnmasked(log, 'error', { lead: lead() }, 'Lead not sent')
 
   const [line] = out.lines
@@ -189,7 +195,7 @@ test('AC-12: запись без маскировки — данные как е
 })
 
 test('AC-12: обычный вызов с теми же полями маскирует', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: LEAD_MASK })
   log.error({ lead: lead() }, 'Lead not sent')
   const [line] = out.lines
   assert.deepEqual(line.lead, { name: 'I*** P***', phone: '+375*******67', apiKey: '[REDACTED]' })
@@ -197,7 +203,7 @@ test('AC-12: обычный вызов с теми же полями маски�
 })
 
 test('AC-12: unmasked не протекает в child-логгер', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: LEAD_MASK })
   logUnmasked(log, 'error', { lead: lead() }, 'Lead not sent')
   log.child({ context: 'Retry' }).error({ lead: lead() }, 'Lead not sent')
   const child = out.lines[1]
@@ -207,46 +213,42 @@ test('AC-12: unmasked не протекает в child-логгер', () => {
 })
 
 const BOUND = { apiKey: 'k', token: 't', email: 'ivan@x.by', url: '/a' }
+const BOUND_MASK = { redact: ['apiKey'], email: ['email'] }
 
 test('AC-15: привязки child() маскируются как поля', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: BOUND_MASK })
   log.child(BOUND).info('x')
   const [line] = out.lines
   assert.equal(line.apiKey, '[REDACTED]')
-  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
   assert.equal(line.url, '/a')
   assert.equal(line.msg, 'x')
 })
 
 test('AC-15: вложенный child от child', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: { ...BOUND_MASK, phone: ['customer_phone'] } })
   log.child({ leadId: 5 }).child(BOUND).child({ customer_phone: '+375 29 123-45-67' }).info('x')
   const [line] = out.lines
   assert.equal(line.leadId, 5)
   assert.equal(line.url, '/a')
   assert.equal(line.apiKey, '[REDACTED]')
-  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
   assert.equal(line.customer_phone, '+375*******67')
 })
 
-test('AC-15: child с redactKeys и setBindings', () => {
-  const { log, out } = logger({ redactKeys: ['webhookUrl'] })
-  const child = log.child({ webhookUrl: 'https://x.by/hook', other: 1 })
-  child.info('x')
+test('AC-15: setBindings маскируется как привязки', () => {
+  const { log, out } = logger({ mask: BOUND_MASK })
+  const child = log.child({ other: 1 })
   child.setBindings({ apiKey: 'k', email: 'ivan@x.by' })
   child.info('y')
-  const [first, second] = out.lines
-  assert.equal(first.webhookUrl, '[REDACTED]')
-  assert.equal(first.other, 1)
-  assert.equal(second.apiKey, '[REDACTED]')
-  assert.equal(second.email, 'i***@x.by')
+  const [line] = out.lines
+  assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.email, 'i***@x.by')
 })
 
 test('AC-15: привязки /nest и /next (requestId, context) не искажаются', () => {
   const out = capture()
-  const http = withEnv({ LOG_LEVEL: undefined }, () => httpLoggerOptions({ context: 'next', destination: out }))
+  const http = httpLoggerOptions({ context: 'next', destination: out, mask: { redact: ['*.id'], email: ['email'] } })
   const requestId = '550e8400-e29b-41d4-a716-446655440000'
   http.logger.child({ requestId }).child({ context: 'LeadService' }).info('Lead saved')
   const [line] = out.lines
@@ -254,31 +256,14 @@ test('AC-15: привязки /nest и /next (requestId, context) не иска�
   assert.equal(line.context, 'LeadService')
 })
 
-test('AC-15: unmasked-вызов на child — секреты всё равно [REDACTED]', () => {
-  const { log, out } = logger()
+test('AC-15: unmasked-вызов на child — redact всё равно [REDACTED]', () => {
+  const { log, out } = logger({ mask: { ...BOUND_MASK, ...LEAD_MASK, redact: ['apiKey', 'lead.apiKey'] } })
   logUnmasked(log.child(BOUND), 'error', { lead: lead() }, 'Lead not sent')
   const [line] = out.lines
   assert.equal(line.unmasked, true)
   assert.equal(line.apiKey, '[REDACTED]')
-  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.lead.apiKey, '[REDACTED]')
   assert.equal(line.lead.phone, '+375 29 123-45-67')
-})
-
-test('AC-3: свой toJSON не обходит маскировку по ключам', () => {
-  const { log, out } = logger()
-  log.info({ leadId: 5, o: { toJSON: () => ({ password: 'X' }), email: 'ivan@x.by' } }, 'x')
-  const [line] = out.lines
-  assert.deepEqual(line.o, { email: 'i***@x.by' })
-  assert.equal(line.leadId, 5)
-})
-
-test('AC-3: свой toJSON у Date не обходит маскировку', () => {
-  const { log, out } = logger()
-  const at = new Date('2026-12-06T10:00:00.000Z')
-  at.toJSON = () => 'password=X'
-  log.info({ at }, 'x')
-  assert.equal(out.lines[0].at, '2026-12-06T10:00:00.000Z')
 })
 
 const throwing = () => ({
@@ -327,15 +312,19 @@ test('AC-22: бросающий геттер и Proxy аргументом %s', 
 })
 
 test('AC-22: вложенный бросающий геттер — пометка на месте объекта, соседи пишутся', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: { email: ['lead.email'] } })
   assert.doesNotThrow(() => log.info({ lead: { id: 5, contact: throwing(), email: 'ivan@x.by' } }, 'x'))
   assert.deepEqual(out.lines[0].lead, { id: 5, contact: '[Unserializable]', email: 'i***@x.by' })
 })
 
 const USER = { email: 'ivan.petrov@gmail.com', token: 'abc' }
+const USER_MASK = {
+  email: ['email', 'user.email', 'user.profile.contact.email'],
+  redact: ['password', 'apiToken', 'user.token', 'user.profile.contact.token'],
+}
 
 test('AC-23: serializers из опций child() не обходят маскировку', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: USER_MASK })
   log.child({}, { serializers: { user: (u) => u } }).info({ user: USER }, 'x')
   log.child({ user: USER }, { serializers: { user: (u) => u } }).info('y')
   const [field, binding] = out.lines
@@ -344,7 +333,7 @@ test('AC-23: serializers из опций child() не обходят маски�
 })
 
 test('AC-23: formatters.log из опций child() не обходит маскировку', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: USER_MASK })
   const raw = { formatters: { log: (obj) => ({ ...obj, password: 'S3b' }) } }
   log.child({}, raw).info({ email: 'ivan@x.by', password: 'p' }, 'x')
   Object.getPrototypeOf(log).child.call(log, {}, raw).info({ password: 'p' }, 'y')
@@ -355,7 +344,7 @@ test('AC-23: formatters.log из опций child() не обходит маск
 })
 
 test('AC-23: вызов pino-метода через прототип не обходит маскировку', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: USER_MASK })
   const proto = Object.getPrototypeOf(log)
   proto.child.call(log, { user: USER }).info('x')
   const child = proto.child.call(log, {}, { serializers: { user: (u) => u } })
@@ -371,7 +360,7 @@ test('AC-23: вызов pino-метода через прототип не об�
 // Serializer получает уже замаскированное значение, но может вернуть своё — его вывод
 // маскируется ещё раз.
 test('AC-23: serializer, возвращающий строку', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: USER_MASK })
   const serializers = { email: () => 'ivan.petrov@gmail.com', apiToken: () => 'abc' }
   log.child({}, { serializers }).info({ email: 'x', apiToken: 'y' }, 'x')
   assert.equal(out.lines[0].email, 'i***@gmail.com')
@@ -379,7 +368,7 @@ test('AC-23: serializer, возвращающий строку', () => {
 })
 
 test('AC-23: serializer, возвращающий вложенный объект', () => {
-  const { log, out } = logger()
+  const { log, out } = logger({ mask: USER_MASK })
   const serializers = {
     user: (u) => ({ profile: { contact: { email: 'ivan.petrov@gmail.com', token: 'abc' } }, id: u.id }),
   }

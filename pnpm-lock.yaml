@@ -66,6 +66,9 @@ importers:
 
   packages/logger:
     dependencies:
+      '@pinojs/redact':
+        specifier: ~0.4.0
+        version: 0.4.0
       pino:
         specifier: ~10.4.0
         version: 10.4.0

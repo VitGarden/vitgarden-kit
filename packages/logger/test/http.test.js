@@ -13,7 +13,11 @@ const pinoHttp = require('pino-http')
 
 const { httpLoggerOptions } = require('@vitgarden-dev/logger')
 const { nestLoggerParams } = require('@vitgarden-dev/logger/nest')
-const { capture, withEnv } = require('./helpers')
+const { capture } = require('./helpers')
+
+// Уровень debug — чтобы увидеть строку /health; уровень и маска приходят опциями адаптера.
+const OPTIONS = { level: 'debug', mask: { email: ['customer.email'], redact: ['customer.token'] } }
+const CUSTOMER = { email: 'ivan.petrov@gmail.com', token: 'abc', id: 5 }
 
 const decorate = (target, key, ...decorators) =>
   Reflect.decorate(decorators, target.prototype, key, Object.getOwnPropertyDescriptor(target.prototype, key))
@@ -25,6 +29,7 @@ async function nestApp(out) {
     lead(id) {
       if (id !== '7') throw new BadRequestException('Bad lead id')
       handlerLog.log('Lead requested')
+      handlerLog.log({ customer: CUSTOMER, msg: 'Lead customer' })
       return { id }
     }
     fail() {
@@ -44,7 +49,7 @@ async function nestApp(out) {
   Reflect.decorate(
     [
       Module({
-        imports: [LoggerModule.forRoot(nestLoggerParams({ destination: out }))],
+        imports: [LoggerModule.forRoot(nestLoggerParams({ ...OPTIONS, destination: out }))],
         controllers: [LeadsController],
       }),
     ],
@@ -59,10 +64,11 @@ async function nestApp(out) {
 
 async function expressApp(out) {
   const app = express()
-  app.use(pinoHttp(httpLoggerOptions({ destination: out })))
+  app.use(pinoHttp(httpLoggerOptions({ ...OPTIONS, destination: out })))
   app.get('/leads/:id', (req, res) => {
     if (req.params.id !== '7') return res.status(400).json({ message: 'Bad lead id' })
     req.log.info({ context: 'LeadsController' }, 'Lead requested')
+    req.log.info({ context: 'LeadsController', customer: CUSTOMER }, 'Lead customer')
     res.json({ id: req.params.id })
   })
   app.get('/fail', () => {
@@ -78,14 +84,13 @@ async function expressApp(out) {
 const STACKS = { Nest: nestApp, Express: expressApp }
 
 for (const [name, start] of Object.entries(STACKS)) {
-  describe(`AC-7: ${name}`, () => {
+  describe(`AC-7, AC-30: ${name}`, () => {
     let app
     let out
 
     before(async () => {
       out = capture()
-      // debug — чтобы увидеть строку /health; уровень берётся при создании логгера.
-      app = await withEnv({ LOG_LEVEL: 'debug' }, () => start(out))
+      app = await start(out)
     })
     after(() => app.close())
 
@@ -130,6 +135,13 @@ for (const [name, start] of Object.entries(STACKS)) {
       }
     })
 
+    test(`${name}: mask из опций адаптера маскирует записи внутри запроса`, async () => {
+      const { lines } = await request('/leads/7')
+      const line = out.lines.filter((l) => l.customer).at(-1)
+      assert.deepEqual(line.customer, { email: 'i***@gmail.com', token: '[REDACTED]', id: 5 })
+      assert.equal(line.requestId, lines.at(-1).requestId)
+    })
+
     test(`${name}: 4xx — warn`, async () => {
       const { lines } = await request('/leads/bad')
       assert.equal(lines[0].status, 400)
@@ -147,7 +159,7 @@ for (const [name, start] of Object.entries(STACKS)) {
       )
     })
 
-    test(`${name}: /health — debug`, async () => {
+    test(`${name}: /health — debug, виден при level: debug из опций адаптера`, async () => {
       const { lines } = await request('/health')
       assert.equal(lines[0].status, 200)
       assert.equal(lines[0].level, 'debug')

@@ -2,13 +2,14 @@
 
 const { pathOf, requestLevel, requestFields } = require('./http')
 const { resolveLevel } = require('./logger')
+const { compileMask } = require('./mask')
 const { sanitize, serializeErr } = require('./sanitize')
 
 const MESSAGE = Symbol.for('message')
 const SPLAT = Symbol.for('splat')
 
 // Уровни winston (npm) Strapi в наши: строки запросов strapi::logger идут уровнем http,
-// поэтому LOG_LEVEL=info соответствует http, а не info.
+// поэтому level: 'info' соответствует http, а не info.
 const FROM_WINSTON = {
   error: 'error',
   warn: 'warn',
@@ -55,7 +56,7 @@ function toRecord(info, options) {
     const skip = new Set(['level', 'message', 'stack', ...(err ? Object.keys(err) : [])])
     const fields = {}
     for (const key of Object.keys(info)) if (!skip.has(key)) fields[key] = info[key]
-    Object.assign(record, sanitize(fields, options))
+    Object.assign(record, sanitize(fields))
   }
 
   if (err) {
@@ -71,7 +72,8 @@ function toRecord(info, options) {
 
 // Конфиг config/logger.ts Strapi 5: транспорт остаётся штатный Console, меняются уровень и формат.
 function strapiLoggerConfig(options = {}) {
-  const threshold = resolveLevel(process.env.LOG_LEVEL)
+  const threshold = resolveLevel(options.level)
+  const { stringify } = compileMask(options.mask)
   const passes = (level) => threshold !== 'silent' && ORDER.indexOf(level) >= ORDER.indexOf(threshold)
   return {
     level: TO_WINSTON[threshold] || 'error',
@@ -80,7 +82,7 @@ function strapiLoggerConfig(options = {}) {
       transform(info) {
         const record = toRecord(info, options)
         if (!passes(record.level)) return false
-        info[MESSAGE] = JSON.stringify(record)
+        info[MESSAGE] = stringify(record)
         return info
       },
     },

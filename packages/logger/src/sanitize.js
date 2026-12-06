@@ -1,7 +1,5 @@
 'use strict'
 
-const { REDACTED, normalizeKey, classifyKey, maskEmail, maskPhone, maskName } = require('./mask')
-
 const MAX_DEPTH = 10
 const UNSERIALIZABLE = '[Unserializable]'
 
@@ -40,24 +38,25 @@ function safeString(value) {
   }
 }
 
-function sanitize(value, options = {}) {
-  const extraSecrets = (options.redactKeys || []).map(normalizeKey)
-  return walk(value, { unmasked: !!options.unmasked, extraSecrets }, new WeakSet(), 0)
+// Приводит запись к виду, который можно безопасно сериализовать: ошибки — в { type, message, … },
+// буферы — размером, бросающие геттеры — пометкой. Маскировка по путям — отдельно, в redact.
+function sanitize(value) {
+  return walk(value, new WeakSet(), 0)
 }
 
-function walk(value, ctx, seen, depth) {
+function walk(value, seen, depth) {
   if (value === null || typeof value !== 'object') return value
   // Бросающий геттер или Proxy не должен ронять вызывающий код: объект, который не
   // прочитать, заменяется пометкой, а вне корня записи — пометкой целиком.
   try {
-    return walkObject(value, ctx, seen, depth)
+    return walkObject(value, seen, depth)
   } catch {
     seen.delete(value)
     return UNSERIALIZABLE
   }
 }
 
-function walkObject(value, ctx, seen, depth) {
+function walkObject(value, seen, depth) {
   if (value instanceof Error) return serializeErr(value)
   // Копия: свой toJSON у Date JSON.stringify вызвал бы уже после маскировки.
   if (value instanceof Date) return new Date(value.getTime())
@@ -69,15 +68,15 @@ function walkObject(value, ctx, seen, depth) {
 
   let out
   if (Array.isArray(value)) {
-    out = value.map((item) => walk(item, ctx, seen, depth + 1))
+    out = value.map((item) => walk(item, seen, depth + 1))
   } else {
     out = {}
     for (const key of Object.keys(value)) {
       // В корне записи прочие поля сохраняются, даже если одно не прочитать.
-      if (depth > 0) out[key] = walkEntry(key, value[key], ctx, seen, depth)
+      if (depth > 0) out[key] = walkEntry(key, value[key], seen, depth)
       else {
         try {
-          out[key] = walkEntry(key, value[key], ctx, seen, depth)
+          out[key] = walkEntry(key, value[key], seen, depth)
         } catch {
           out[key] = UNSERIALIZABLE
         }
@@ -88,26 +87,14 @@ function walkObject(value, ctx, seen, depth) {
   return out
 }
 
-function walkEntry(key, value, ctx, seen, depth) {
+function walkEntry(key, value, seen, depth) {
   if (value === undefined) return undefined
   // Свой toJSON JSON.stringify вызвал бы уже после маскировки.
   if (key === 'toJSON' && typeof value === 'function') return undefined
   if (key === 'err' || key === 'error') {
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) return serializeErr(value)
   }
-  const kind = classifyKey(key, ctx.extraSecrets)
-  if (kind === 'secret') return value === null ? null : REDACTED
-  if (ctx.unmasked || kind === null || value === null) return walk(value, ctx, seen, depth + 1)
-  if (kind === 'text') return REDACTED
-  if (kind === 'name') return maskName(value)
-  if (typeof value === 'string' || typeof value === 'number') {
-    return kind === 'phone' ? maskPhone(value) : maskEmail(String(value))
-  }
-  if (typeof value !== 'object') return value
-  // emails: [...] — каждый элемент маскируется как значение ключа; объект под ключом
-  // почты или телефона частично не скрыть — целиком, как у имени.
-  if (Array.isArray(value)) return value.map((item) => walkEntry(key, item, ctx, seen, depth + 1))
-  return REDACTED
+  return walk(value, seen, depth + 1)
 }
 
 module.exports = { sanitize, serializeErr, UNSERIALIZABLE }

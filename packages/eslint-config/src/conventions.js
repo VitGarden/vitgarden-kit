@@ -2,15 +2,12 @@ import { builtinModules } from 'node:module'
 
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 
-import { logMessage } from './log-message.js'
-
 // Правила, общие для всех пресетов. Плагин @typescript-eslint регистрирует пресет:
 // у next он свой внутри eslint-config-next, и второй экземпляр сломал бы конфиг.
 export const conventions = {
   name: 'vitgarden/conventions',
-  plugins: { 'simple-import-sort': simpleImportSort, vitgarden: { rules: { 'log-message': logMessage } } },
+  plugins: { 'simple-import-sort': simpleImportSort },
   rules: {
-    'vitgarden/log-message': 'error',
     'no-console': 'warn',
     'no-unused-vars': 'off',
     '@typescript-eslint/no-unused-vars': 'error',

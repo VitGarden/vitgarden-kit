@@ -7,12 +7,12 @@ const { runNode } = require('./helpers')
 
 // Сервер Next — это http.Server Node: строки запросов приходят через diagnostics_channel,
 // поэтому достаточно http.createServer в процессе, где вызван register().
-function nextServer(body, { runtime = 'nodejs', registerTimes = 1 } = {}) {
+function nextServer(body, { runtime = 'nodejs', registerTimes = 1, options = {} } = {}) {
   return runNode(
     `
     const http = require('node:http')
     const { register, onRequestError } = require('@vitgarden-dev/logger/next')
-    for (let i = 0; i < ${registerTimes}; i++) register()
+    for (let i = 0; i < ${registerTimes}; i++) register(${JSON.stringify(options)})
     const server = http.createServer((req, res) => res.end('ok'))
     const get = async (path) => {
       const { port } = server.address()
@@ -104,4 +104,42 @@ test('AC-11: повторный register не дублирует строки', 
   ).lines()
   assert.equal(lines.filter((l) => l.path === '/ru/page').length, 1)
   assert.equal(lines.filter((l) => l.msg === 'Ready').length, 1)
+})
+
+test('AC-30: register() принимает level и mask', () => {
+  const run = nextServer(
+    `
+    await get('/ru/page?email=a@b.by')
+    console.info('Skipped at warn')
+    console.warn('Lead bounced', { email: 'ivan.petrov@gmail.com', token: 'abc' })
+  `,
+    { options: { level: 'warn', mask: { email: ['args[*].email'], redact: ['args[*].token'] } } }
+  )
+  assert.equal(run.status, 0, run.stderr)
+  const lines = run.lines()
+  assert.deepEqual(
+    lines.map((l) => l.msg),
+    ['Lead bounced']
+  )
+  assert.deepEqual(lines[0].args, [{ email: 'i***@gmail.com', token: '[REDACTED]' }])
+})
+
+test('AC-30: строка запроса с mask и level — по-прежнему без query', () => {
+  const run = nextServer(`await get('/ru/page?email=a@b.by')`, {
+    options: { level: 'debug', mask: { email: ['email'] } },
+  })
+  assert.equal(run.status, 0, run.stderr)
+  assert.equal(run.stdout.includes('a@b.by'), false)
+  const [line] = run.lines().filter((l) => l.method)
+  assert.deepEqual(Object.keys(line).sort(), [
+    'context',
+    'durationMs',
+    'level',
+    'method',
+    'msg',
+    'path',
+    'status',
+    'time',
+  ])
+  assert.equal(line.path, '/ru/page')
 })

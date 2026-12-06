@@ -2,7 +2,7 @@
 
 const { httpLoggerOptions } = require('./http')
 const { createLogger, logUnmasked } = require('./logger')
-const { maskEmail, maskKeys, maskName, maskPhone, REDACTED } = require('./mask')
+const { maskEmail, maskName, maskPhone, REDACTED } = require('./mask')
 const { serializeErr } = require('./sanitize')
 
 module.exports = {
@@ -13,6 +13,5 @@ module.exports = {
   maskEmail,
   maskPhone,
   maskName,
-  maskKeys,
   REDACTED,
 }
