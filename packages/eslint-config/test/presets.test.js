@@ -95,3 +95,56 @@ test('next: вложенные JSX-фрагменты не роняют indent',
   const code = `export function A() {\n  return (\n    <>\n      <>\n        <div />\n      </>\n    </>\n  )\n}\n`
   assert.deepEqual(await lint(next, code, 'src/a.tsx'), [])
 })
+
+const LOG_HEADER = `declare const log: any
+declare const logger: any
+declare const leadId: number
+declare const phone: string
+declare const err: Error
+
+`
+const LOG_BAD = [
+  ['шаблон с выражением', 'log.info(`Lead ${leadId} saved`)'],
+  ['конкатенация', "logger.error({ leadId }, 'Lead failed for ' + phone)"],
+  ['спецификатор %s', "log.info('Lead %s saved', leadId)"],
+  ['спецификатор %d', "log.info({ leadId }, 'took %d ms', 5)"],
+  ['спецификатор %j', "log.warn('data %j', { leadId })"],
+  ['спецификатор %o', "log.debug('data %o', { leadId })"],
+  ['переменная первым строковым аргументом', 'log.info(phone)'],
+  ['переменная вторым аргументом после полей', 'log.info({ leadId }, phone)'],
+  [
+    'this.logger.warn с шаблоном',
+    'export class A {\n  constructor(private logger: { warn(m: string): void }) {}\n  f() {\n    this.logger.warn(`Lead ${leadId}`)\n  }\n}',
+  ],
+  ['логгер из child()', "const l = log.child({ leadId })\nl.info('Lead ' + phone)"],
+  ['child() в цепочке', 'log.child({ leadId }).info(`Lead ${phone}`)'],
+]
+const LOG_GOOD = [
+  ['поля и литерал', "log.info({ leadId }, 'Lead saved')"],
+  ['только литерал', "logger.warn('Cache miss')"],
+  ['шаблон без выражений', 'log.info(`Lead saved`)'],
+  ['%% — не спецификатор', "log.info({ leadId }, '100%% done')"],
+  ['ошибка первым аргументом', 'log.error(err)'],
+  ['ошибка и сообщение', "log.error(err, 'Lead not sent')"],
+  ['console не задевается', 'console.log(`Lead ${leadId}`, phone)'],
+  ['логгер из child() с литералом', "const l = log.child({ leadId })\nl.info({ phone }, 'Lead saved')"],
+]
+
+for (const [name, config, file] of [
+  ['node', node, 'src/a.ts'],
+  ['next', next, 'src/a.tsx'],
+]) {
+  for (const [label, code] of LOG_BAD) {
+    test(`AC-27 ${name}: ${label} — ошибка линта`, async () => {
+      const rules = await lint(config, `${LOG_HEADER}${code}\n`, file)
+      assert.ok(rules.includes('vitgarden/log-message'), `нет vitgarden/log-message в ${rules}`)
+    })
+  }
+
+  for (const [label, code] of LOG_GOOD) {
+    test(`AC-27 ${name}: ${label} — проходит`, async () => {
+      const rules = await lint(config, `${LOG_HEADER}${code}\n`, file)
+      assert.equal(rules.includes('vitgarden/log-message'), false, `${rules}`)
+    })
+  }
+}

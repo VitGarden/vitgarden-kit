@@ -10,4 +10,6 @@ export default [
     languageOptions: { sourceType: 'commonjs' },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
+  // Тесты логгера пишут подстановки и переменные в msg нарочно — проверяют, что вызов не падает.
+  { files: ['packages/logger/test/**'], rules: { 'vitgarden/log-message': 'off' } },
 ]
