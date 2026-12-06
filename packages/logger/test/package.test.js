@@ -18,7 +18,6 @@ const ENTRIES = {
     'maskEmail',
     'maskPhone',
     'maskName',
-    'scrub',
   ],
   '@vitgarden-dev/logger/nest': ['nestLoggerParams'],
   '@vitgarden-dev/logger/strapi': ['strapiLoggerConfig'],

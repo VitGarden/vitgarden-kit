@@ -1,9 +1,7 @@
 'use strict'
 
 const pino = require('pino')
-const format = require('quick-format-unescaped')
 
-const { scrub, scrubSecrets } = require('./mask')
 const { sanitize, serializeErr, UNSERIALIZABLE } = require('./sanitize')
 
 const LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']
@@ -14,61 +12,31 @@ function resolveLevel(value) {
   return LEVELS.includes(level) ? level : 'info'
 }
 
-// Error первым аргументом и { err } без сообщения pino превращает в msg = err.message уже
-// после хуков — подставляем сообщение сами, чтобы оно прошло маскировку.
-function prepareArgs(args, redactKeys) {
-  let [first, ...rest] = args
-  if (first instanceof Error) {
-    if (rest.length === 0) rest = [first.message]
-    first = { err: first }
-  } else if (
-    first !== null &&
-    typeof first === 'object' &&
-    rest.length === 0 &&
-    first.msg === undefined &&
-    first.err &&
-    typeof first.err.message === 'string'
-  ) {
-    rest = [first.err.message]
-  }
-  const unmasked = first !== null && typeof first === 'object' && first[UNMASKED] === true
-  const text = unmasked ? scrubSecrets : scrub
-  // %j и %o получают копию, замаскированную по ключам, как поля; %s — то, что дал бы сам
-  // объект, и это уходит под маскировку вместе со всем msg.
-  const substitute = (arg) => {
-    if (arg === null || typeof arg !== 'object') return arg
-    // Обёртка — чтобы бросающий объект целиком стал пометкой, как в поле записи. Пустой
-    // ключ не совпадёт ни с одним правилом маскировки по ключу.
-    const copy = sanitize({ '': arg }, { redactKeys, unmasked })['']
-    if (copy === UNSERIALIZABLE) return copy
-    if (copy !== null && typeof copy === 'object') {
-      Object.defineProperty(copy, 'toString', { value: () => stringOf(arg) })
-    }
-    return copy
-  }
-  // pino подставляет аргументы в msg после хуков, мимо formatters.log. Собираем msg сами и
-  // маскируем целиком: иначе мимо прошли бы число через %d и значение сразу после token=.
-  const message = (msg, params) => text(params.length === 0 ? msg : format(msg, params.map(substitute), { stringify }))
-  if (typeof first === 'string') return [message(first, rest)]
-  if (rest.length === 0) return [first]
-  const [msg, ...params] = rest
-  if (typeof msg !== 'string') return [first, msg, ...params.map(substitute)]
-  return [first, message(msg, params)]
+// Аргументы подстановки в msg pino превращает в текст сам, мимо formatters.log: msg — константа
+// (правило eslint), их не маскируем. Но объект, который не прочитать, уронил бы вызов —
+// такой заменяем пометкой, как в поле записи.
+function readableArgs(args) {
+  const from = typeof args[0] === 'string' ? 1 : 2
+  if (args.length <= from) return args
+  return args.map((arg, i) => (i < from ? arg : readable(arg)))
 }
 
-function stringOf(value) {
+function readable(value) {
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value
   try {
-    return String(value)
+    String(value)
+    const seen = new WeakSet()
+    JSON.stringify(value, (key, item) => {
+      if (typeof item === 'bigint') return item.toString()
+      if (item !== null && typeof item === 'object') {
+        if (seen.has(item)) return undefined
+        seen.add(item)
+      }
+      return item
+    })
+    return value
   } catch {
     return UNSERIALIZABLE
-  }
-}
-
-function stringify(value) {
-  try {
-    return JSON.stringify(value, (key, item) => (typeof item === 'bigint' ? item.toString() : item))
-  } catch {
-    return '"[Circular]"'
   }
 }
 
@@ -80,7 +48,7 @@ function pinoOptions(options = {}) {
     timestamp: pino.stdTimeFunctions.isoTime,
     messageKey: 'msg',
     errorKey: 'err',
-    // formatters.log уже привёл err к виду { type, message, … } с учётом unmasked;
+    // formatters.log уже привёл err к виду { type, message, … };
     // сериализатор ловит только то, что пришло мимо него.
     serializers: { err: serializeErrOnce },
     formatters: {
@@ -89,7 +57,7 @@ function pinoOptions(options = {}) {
     },
     hooks: {
       logMethod(args, method) {
-        return method.apply(this, prepareArgs(args, redactKeys))
+        return method.apply(this, readableArgs(args))
       },
     },
   }
@@ -122,13 +90,12 @@ function createLogger(options = {}) {
 // formatters.log и могут вернуть что угодно. Аксессоры на корне наследуют все потомки,
 // поэтому маскировку не обходят ни вызов через прототип, ни serializers из опций child().
 function guardInternals(logger, redactKeys) {
-  const { chindingsSym, serializersSym, msgPrefixSym, formattersSym } = pino.symbols
+  const { chindingsSym, serializersSym, formattersSym } = pino.symbols
   // formatters.log из опций child() заменил бы маскировку полей — оставляем корневой.
   const { log } = logger[formattersSym]
   guard(logger, formattersSym, (formatters) => (formatters.log === log ? formatters : { ...formatters, log }))
   guard(logger, chindingsSym, (chindings) => maskChindings(chindings, redactKeys))
   guard(logger, serializersSym, (serializers) => maskSerializers(serializers, redactKeys))
-  guard(logger, msgPrefixSym, (prefix) => (typeof prefix === 'string' ? scrub(prefix) : prefix))
 }
 
 function guard(logger, symbol, mask) {

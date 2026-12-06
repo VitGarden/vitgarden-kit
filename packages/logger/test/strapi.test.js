@@ -71,9 +71,15 @@ test('AC-8: LOG_LEVEL=info сохраняет строки запросов, deb
   )
 })
 
-test('AC-8: почта в сообщении маскируется', () => {
-  const [line] = strapi(`log.warn('Email to ivan.petrov@gmail.com bounced')`)
-  assert.equal(line.msg, 'Email to i***@gmail.com bounced')
+test('AC-8: поля meta с ключами словаря маскируются, сообщение — как есть', () => {
+  const [line] = strapi(
+    `log.warn('Email bounced', { email: 'ivan.petrov@gmail.com', apiToken: 't', fullName: 'Ivan Petrov', leadId: 5 })`
+  )
+  assert.equal(line.msg, 'Email bounced')
+  assert.equal(line.email, 'i***@gmail.com')
+  assert.equal(line.apiToken, '[REDACTED]')
+  assert.equal(line.fullName, 'I*** P***')
+  assert.equal(line.leadId, 5)
 })
 
 test('AC-8: Error в meta попадает в err, поля ошибки не протекают', () => {
@@ -86,16 +92,10 @@ test('AC-8: Error в meta попадает в err, поля ошибки не п
   `)
   for (const line of lines) {
     assert.equal(line.msg, 'Lead not delivered to Bitrix')
-    assert.equal(line.err.message, 'send to i***@gmail.com failed')
+    assert.equal(line.err.message, 'send to ivan.petrov@gmail.com failed')
     assert.equal(line.err.code, 'ECONNREFUSED')
     assert.equal('response' in line, false)
     assert.equal('response' in line.err, false)
   }
   assert.equal(lines[1].leadId, 5)
-})
-
-test('AC-13: строка Strapi не в формате strapi::logger — токен в query и JWT скрыты', () => {
-  const [line] = strapi(`log.warn('Callback https://x.by/cb?token=abc&page=2 rejected eyJhbGciOi.eyJzdWIi.c2ln')`)
-  assert.equal(line.msg, 'Callback https://x.by/cb?token=[REDACTED]&page=2 rejected [REDACTED]')
-  assert.equal(line.path, undefined)
 })

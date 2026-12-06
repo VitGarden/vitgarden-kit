@@ -1,27 +1,27 @@
 'use strict'
 
-const { REDACTED, normalizeKey, classifyKey, maskEmail, maskPhone, maskName, scrub, scrubSecrets } = require('./mask')
+const { REDACTED, normalizeKey, classifyKey, maskEmail, maskPhone, maskName } = require('./mask')
 
 const MAX_DEPTH = 10
 const UNSERIALIZABLE = '[Unserializable]'
 
 // Ошибка — только то, что нужно для разбора: config, request и response axios несут
-// заголовки с токенами и тела с персональными данными.
-function serializeErr(value, options = {}, seen = new WeakSet()) {
-  const text = options.unmasked ? scrubSecrets : scrub
+// заголовки с токенами и тела с персональными данными. message и stack — как есть: свободный
+// текст пакет не разбирает.
+function serializeErr(value, seen = new WeakSet()) {
   if (value === null || typeof value !== 'object') {
-    return { type: typeof value, message: text(String(value)) }
+    return { type: typeof value, message: String(value) }
   }
   if (seen.has(value)) return { type: 'Circular', message: '[Circular]' }
   seen.add(value)
 
   const out = {
     type: errType(value),
-    message: text(typeof value.message === 'string' ? value.message : safeString(value)),
+    message: typeof value.message === 'string' ? value.message : safeString(value),
   }
-  if (typeof value.stack === 'string') out.stack = text(value.stack)
+  if (typeof value.stack === 'string') out.stack = value.stack
   if (typeof value.code === 'string' || typeof value.code === 'number') out.code = value.code
-  if (value.cause !== undefined) out.cause = serializeErr(value.cause, options, seen)
+  if (value.cause !== undefined) out.cause = serializeErr(value.cause, seen)
   return out
 }
 
@@ -46,7 +46,6 @@ function sanitize(value, options = {}) {
 }
 
 function walk(value, ctx, seen, depth) {
-  if (typeof value === 'string') return ctx.unmasked ? scrubSecrets(value) : scrub(value)
   if (value === null || typeof value !== 'object') return value
   // Бросающий геттер или Proxy не должен ронять вызывающий код: объект, который не
   // прочитать, заменяется пометкой, а вне корня записи — пометкой целиком.
@@ -59,7 +58,7 @@ function walk(value, ctx, seen, depth) {
 }
 
 function walkObject(value, ctx, seen, depth) {
-  if (value instanceof Error) return serializeErr(value, ctx)
+  if (value instanceof Error) return serializeErr(value)
   if (value instanceof Date) return value
   // Содержимое буфера — чаще всего тело запроса или файла: в лог только размер.
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[binary ${value.byteLength} bytes]`
@@ -93,7 +92,7 @@ function walkEntry(key, value, ctx, seen, depth) {
   // Свой toJSON JSON.stringify вызвал бы уже после маскировки.
   if (key === 'toJSON' && typeof value === 'function') return undefined
   if (key === 'err' || key === 'error') {
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) return serializeErr(value, ctx)
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) return serializeErr(value)
   }
   const kind = classifyKey(key, ctx.extraSecrets)
   if (kind === 'secret') return value === null ? null : REDACTED

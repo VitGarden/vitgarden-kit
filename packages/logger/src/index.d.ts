@@ -36,5 +36,18 @@ export declare function maskPhone(value: string | number): string
 
 export declare function maskName(value: string): string
 
-/** Маскирует почты, телефоны и токены внутри произвольного текста. */
-export declare function scrub(value: string): string
+export interface MaskKeyRule {
+  /** Подстрока ключа без учёта регистра, `_` и `-`. */
+  readonly contains?: readonly string[]
+  /** Ключ целиком без учёта регистра, `_` и `-`. */
+  readonly exact?: readonly string[]
+}
+
+/** Словарь ключей: значение под ключом-секретом — `[REDACTED]`, под прочими — маскируется по виду. */
+export declare const maskKeys: {
+  readonly secret: MaskKeyRule
+  readonly name: MaskKeyRule
+  readonly text: MaskKeyRule
+  readonly phone: MaskKeyRule
+  readonly email: MaskKeyRule
+}

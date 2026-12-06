@@ -117,6 +117,19 @@ test('AC-2: в err только type, message, stack, code, без config, reque
   assert.equal(out.text.split('\n').filter(Boolean).length, 1)
 })
 
+test('AC-2: message и stack пишутся как есть, без правки текста', () => {
+  const { log, out } = logger()
+  const text = 'send to ivan.petrov@gmail.com via https://x.by/cb?token=abc failed'
+  const err = new Error(text)
+  log.error({ err }, 'Lead not delivered to Bitrix')
+  log.error(err)
+  const [withMsg, alone] = out.lines
+  assert.equal(withMsg.err.message, text)
+  assert.equal(withMsg.err.stack, err.stack)
+  assert.equal(alone.msg, text)
+  assert.equal(alone.err.message, text)
+})
+
 test('AC-2: цепочка cause сериализуется рекурсивно', () => {
   const { log, out } = logger()
   const root = new Error('socket hang up')
@@ -193,62 +206,17 @@ test('AC-12: unmasked не протекает в child-логгер', () => {
   assert.deepEqual(child.lead, { name: 'I*** P***', phone: '+375*******67', apiKey: '[REDACTED]' })
 })
 
-test('AC-14: объект в %j и строка в %s маскируются как поля', () => {
-  const { log, out } = logger()
-  log.info('data %j', { password: 'p', email: 'ivan.petrov@gmail.com' })
-  log.info('to %s', '+375 29 123-45-67')
-  const [data, to] = out.lines
-  assert.equal(data.msg, 'data {"password":"[REDACTED]","email":"i***@gmail.com"}')
-  assert.equal(to.msg, 'to +375*******67')
-})
-
-test('AC-14: вложенный объект и массив в %o и %O', () => {
-  const { log, out } = logger()
-  log.info({ leadId: 5 }, 'lead %o', { contact: { fullName: 'Ivan Petrov', phone: '+375 29 123-45-67' } })
-  log.info('list %O', [{ apiKey: 'k' }, 'ivan.petrov@gmail.com'])
-  const [lead, list] = out.lines
-  assert.equal(lead.leadId, 5)
-  assert.equal(lead.msg, 'lead {"contact":{"fullName":"I*** P***","phone":"+375*******67"}}')
-  assert.equal(list.msg, 'list [{"apiKey":"[REDACTED]"},"i***@gmail.com"]')
-})
-
-test('AC-14: Error как аргумент подстановки', () => {
-  const { log, out } = logger()
-  const err = new Error('send to ivan.petrov@gmail.com failed')
-  err.config = { headers: { Authorization: 'Bearer t' } }
-  log.error('failed: %s', err)
-  log.error('failed: %j', err)
-  const [asString, asJson] = out.lines
-  assert.equal(asString.msg, 'failed: Error: send to i***@gmail.com failed')
-  const json = JSON.parse(asJson.msg.slice('failed: '.length))
-  assert.deepEqual(Object.keys(json).sort(), ['message', 'stack', 'type'])
-  assert.equal(json.message, 'send to i***@gmail.com failed')
-  assert.equal(JSON.stringify(out.lines).includes('ivan.petrov'), false)
-  assert.equal(JSON.stringify(out.lines).includes('Bearer'), false)
-})
-
-test('AC-14: %d, %i, %f и %% не ломаются', () => {
-  const { log, out } = logger()
-  log.info({ leadId: 5 }, 'took %d ms, %i tries, ratio %f, 100%% done by %s', 12.5, 3.9, 0.5, 'worker')
-  assert.equal(out.lines[0].msg, 'took 12.5 ms, 3 tries, ratio 0.5, 100% done by worker')
-})
-
-const BOUND = { url: '/a?token=abc', apiKey: 'k', email: 'ivan@x.by' }
+const BOUND = { apiKey: 'k', token: 't', email: 'ivan@x.by', url: '/a' }
 
 test('AC-15: привязки child() маскируются как поля', () => {
   const { log, out } = logger()
   log.child(BOUND).info('x')
   const [line] = out.lines
-  assert.equal(line.url, '/a?token=[REDACTED]')
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
+  assert.equal(line.url, '/a')
   assert.equal(line.msg, 'x')
-})
-
-test('AC-15: msgPrefix child() маскируется', () => {
-  const { log, out } = logger()
-  log.child({}, { msgPrefix: 'ivan@x.by token=abc ' }).info('x')
-  assert.equal(out.lines[0].msg, 'i***@x.by token=[REDACTED] x')
 })
 
 test('AC-15: вложенный child от child', () => {
@@ -256,8 +224,9 @@ test('AC-15: вложенный child от child', () => {
   log.child({ leadId: 5 }).child(BOUND).child({ customer_phone: '+375 29 123-45-67' }).info('x')
   const [line] = out.lines
   assert.equal(line.leadId, 5)
-  assert.equal(line.url, '/a?token=[REDACTED]')
+  assert.equal(line.url, '/a')
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.email, 'i***@x.by')
   assert.equal(line.customer_phone, '+375*******67')
 })
@@ -290,92 +259,18 @@ test('AC-15: unmasked-вызов на child — секреты всё равно
   logUnmasked(log.child(BOUND), 'error', { lead: lead() }, 'Lead not sent')
   const [line] = out.lines
   assert.equal(line.unmasked, true)
-  assert.equal(line.url, '/a?token=[REDACTED]')
   assert.equal(line.apiKey, '[REDACTED]')
+  assert.equal(line.token, '[REDACTED]')
   assert.equal(line.lead.apiKey, '[REDACTED]')
   assert.equal(line.lead.phone, '+375 29 123-45-67')
 })
 
-const LONG = 100_000
-const LONG_STRINGS = {
-  'без @': 'a'.repeat(LONG),
-  'без @ с множеством точек': 'a.'.repeat(LONG / 2),
-  'из одних цифр': '1'.repeat(LONG),
-  'длинный номер-подобный ряд цифр': '1 2-3('.repeat(LONG / 6),
-  'из точек и дефисов': '.-'.repeat(LONG / 2),
-  'много почт подряд': 'ivan.petrov@gmail.com '.repeat(LONG / 22),
-  'домен из точек после @': `a@${'b.'.repeat(LONG / 2)}`,
-  'ключи без =': '&a'.repeat(LONG / 2),
-  'короткие числа через пробел': '1 '.repeat(LONG / 2),
-  'незакрытые кавычки после секретного ключа': 'token="'.repeat(LONG / 7),
-  'пары через двоеточие': 'a:'.repeat(LONG / 2),
-}
-
-for (const [name, text] of Object.entries(LONG_STRINGS)) {
-  test(`AC-16: строка ${name} в msg, поле и %s пишется быстрее 100 мс`, () => {
-    const { log, out } = logger()
-    for (const write of [() => log.info(text), () => log.info({ note: text }, 'x'), () => log.info('x %s', text)]) {
-      const started = performance.now()
-      write()
-      assert.ok(performance.now() - started < 100, `${Math.round(performance.now() - started)} ms`)
-    }
-    assert.equal(out.lines.length, 3)
-  })
-}
-
-test('AC-16: много почт подряд маскируются все', () => {
-  const { log, out } = logger()
-  log.info('ivan.petrov@gmail.com '.repeat(1000))
-  assert.equal(out.lines[0].msg, 'i***@gmail.com '.repeat(1000))
-})
-
-test('AC-19: Buffer и Uint8Array в поле — [binary N bytes]', () => {
-  const { log, out } = logger()
-  log.info({ payload: Buffer.from('ivan.petrov@gmail.com'), raw: new Uint8Array(3), nested: [Buffer.alloc(0)] }, 'x')
-  const [line] = out.lines
-  assert.equal(line.payload, '[binary 21 bytes]')
-  assert.equal(line.raw, '[binary 3 bytes]')
-  assert.deepEqual(line.nested, ['[binary 0 bytes]'])
-})
-
-test('AC-19: свой toJSON не обходит маскировку', () => {
+test('AC-3: свой toJSON не обходит маскировку по ключам', () => {
   const { log, out } = logger()
   log.info({ leadId: 5, o: { toJSON: () => ({ password: 'X' }), email: 'ivan@x.by' } }, 'x')
   const [line] = out.lines
   assert.deepEqual(line.o, { email: 'i***@x.by' })
   assert.equal(line.leadId, 5)
-})
-
-test('AC-19: число-телефон через %d и %s маскируется', () => {
-  const { log, out } = logger()
-  log.info('call %d', 375291234567)
-  log.info({ leadId: 5 }, 'call %s', 375291234567)
-  log.info('call %i now', 375291234567)
-  assert.deepEqual(
-    out.lines.map((line) => line.msg),
-    ['call 375*******67', 'call 375*******67', 'call 375*******67 now']
-  )
-})
-
-test('AC-19: почта из своего toString через %s маскируется', () => {
-  const { log, out } = logger()
-  class Contact {
-    toString() {
-      return 'ivan.petrov@gmail.com'
-    }
-  }
-  log.info('to %s', new Contact())
-  log.info('to %s', { toString: () => 'ivan.petrov@gmail.com' })
-  assert.deepEqual(
-    out.lines.map((line) => line.msg),
-    ['to i***@gmail.com', 'to i***@gmail.com']
-  )
-})
-
-test('AC-19: обычные числа через %d и %s не меняются', () => {
-  const { log, out } = logger()
-  log.info('order %d at %d took %s ms', 100234, 1733400000000, 1234)
-  assert.equal(out.lines[0].msg, 'order 100234 at 1733400000000 took 1234 ms')
 })
 
 const throwing = () => ({
@@ -455,25 +350,24 @@ test('AC-23: вызов pino-метода через прототип не об�
   const { log, out } = logger()
   const proto = Object.getPrototypeOf(log)
   proto.child.call(log, { user: USER }).info('x')
-  const child = proto.child.call(log, {}, { serializers: { user: (u) => u }, msgPrefix: 'ivan@x.by ' })
+  const child = proto.child.call(log, {}, { serializers: { user: (u) => u } })
   child.info({ user: USER }, 'y')
   proto.setBindings.call(child, { user: USER })
   child.info('z')
   const [first, second, third] = out.lines
   assert.deepEqual(first.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
   assert.deepEqual(second.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
-  assert.equal(second.msg, 'i***@x.by y')
   assert.deepEqual(third.user, { email: 'i***@gmail.com', token: '[REDACTED]' })
 })
 
-// Serializer получает уже замаскированное значение, но может добавить своё — его вывод
+// Serializer получает уже замаскированное значение, но может вернуть своё — его вывод
 // маскируется ещё раз.
-const LEAKED = 'ivan.petrov@gmail.com token=abc'
-
 test('AC-23: serializer, возвращающий строку', () => {
   const { log, out } = logger()
-  log.child({}, { serializers: { user: () => LEAKED } }).info({ user: USER }, 'x')
-  assert.equal(out.lines[0].user, 'i***@gmail.com token=[REDACTED]')
+  const serializers = { email: () => 'ivan.petrov@gmail.com', apiToken: () => 'abc' }
+  log.child({}, { serializers }).info({ email: 'x', apiToken: 'y' }, 'x')
+  assert.equal(out.lines[0].email, 'i***@gmail.com')
+  assert.equal(out.lines[0].apiToken, '[REDACTED]')
 })
 
 test('AC-23: serializer, возвращающий вложенный объект', () => {

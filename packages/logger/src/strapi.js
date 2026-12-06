@@ -2,7 +2,6 @@
 
 const { pathOf, requestLevel, requestFields } = require('./http')
 const { resolveLevel } = require('./logger')
-const { scrub } = require('./mask')
 const { sanitize, serializeErr } = require('./sanitize')
 
 const MESSAGE = Symbol.for('message')
@@ -62,11 +61,11 @@ function toRecord(info, options) {
   if (err) {
     // winston дописывает сообщение ошибки из meta к сообщению строки через пробел.
     if (err !== info && msg.endsWith(` ${err.message}`)) msg = msg.slice(0, -err.message.length - 1)
-    record.err = serializeErr(err, options)
+    record.err = serializeErr(err)
   } else if (typeof info.stack === 'string') {
-    record.err = serializeErr({ type: 'Error', message: msg, stack: info.stack }, options)
+    record.err = serializeErr({ type: 'Error', message: msg, stack: info.stack })
   }
-  record.msg = scrub(msg)
+  record.msg = msg
   return record
 }
 
