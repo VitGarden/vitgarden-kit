@@ -62,6 +62,14 @@ export const logMessage = {
       'CallExpression',
       'ConditionalExpression',
       'LogicalExpression',
+      'AwaitExpression',
+      'ChainExpression',
+      'TaggedTemplateExpression',
+      'SpreadElement',
+      'TSAsExpression',
+      'TSNonNullExpression',
+      'TSSatisfiesExpression',
+      'TSTypeAssertion',
     ])
 
     const check = (msg) => {
@@ -87,6 +95,12 @@ export const logMessage = {
         if (callee.type !== 'MemberExpression' || callee.computed) return
         if (!METHODS.has(callee.property.name) || !isLogger(callee.object)) return
         check(messageOf(node.arguments))
+        // pino берёт сообщение и из поля msg объекта: log.info({ msg: `…` }).
+        const [first] = node.arguments
+        if (first && first.type === 'ObjectExpression') {
+          const msg = first.properties.find((p) => p.type === 'Property' && !p.computed && nameOf(p.key) === 'msg')
+          if (msg) check(msg.value)
+        }
       },
     }
   },

@@ -118,6 +118,12 @@ const LOG_BAD = [
   ],
   ['логгер из child()', "const l = log.child({ leadId })\nl.info('Lead ' + phone)"],
   ['child() в цепочке', 'log.child({ leadId }).info(`Lead ${phone}`)'],
+  ['приведение типа', 'log.info(phone as string)'],
+  ['non-null', 'log.info({ leadId }, phone!)'],
+  ['await', 'log.info({ leadId }, await Promise.resolve(phone))'],
+  ['optional chaining', 'log.info({ leadId }, err?.message)'],
+  ['тегированный шаблон', 'log.info(String.raw`Lead ${phone}`)'],
+  ['msg в объекте полей', 'log.info({ leadId, msg: `Lead ${phone}` })'],
 ]
 const LOG_GOOD = [
   ['поля и литерал', "log.info({ leadId }, 'Lead saved')"],
@@ -127,6 +133,7 @@ const LOG_GOOD = [
   ['ошибка первым аргументом', 'log.error(err)'],
   ['ошибка и сообщение', "log.error(err, 'Lead not sent')"],
   ['console не задевается', 'console.log(`Lead ${leadId}`, phone)'],
+  ['msg-литерал в объекте полей', "log.info({ leadId, msg: 'Lead saved' })"],
   ['логгер из child() с литералом', "const l = log.child({ leadId })\nl.info({ phone }, 'Lead saved')"],
 ]
 
