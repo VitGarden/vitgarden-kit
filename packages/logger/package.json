@@ -38,7 +38,8 @@
     }
   },
   "files": [
-    "src"
+    "src",
+    "CLAUDE.md"
   ],
   "scripts": {
     "test": "node --test 'test/*.test.js'"
