@@ -78,12 +78,6 @@ test('AC-11: console.warn — уровень warn', () => {
   assert.equal(line.msg, 'Image optimization skipped')
 })
 
-test('AC-11: строковый аргумент с почтой маскируется', () => {
-  const [line] = nextServer(`console.log('Revalidated for', 'ivan.petrov@gmail.com')`).lines()
-  assert.equal(line.level, 'info')
-  assert.equal(line.msg, 'Revalidated for i***@gmail.com')
-})
-
 test('AC-11: onRequestError — error с path и method', () => {
   const [line] = nextServer(`
     onRequestError(

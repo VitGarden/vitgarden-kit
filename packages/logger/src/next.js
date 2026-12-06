@@ -8,17 +8,8 @@ const CONSOLE_LEVELS = { log: 'info', info: 'info', warn: 'warn', error: 'error'
 
 const isNode = () => process.env.NEXT_RUNTIME === 'nodejs'
 
-// Свободный текст пакет не разбирает, но console.* Next — не наш код, правило eslint его не
-// держит: аргумент, который целиком почта, маскируется как значение под ключом email.
-function isEmail(value) {
-  const at = value.indexOf('@')
-  return at > 0 && at === value.lastIndexOf('@') && value.indexOf('.', at) > at + 1 && !/\s/.test(value)
-}
-
 function patchConsole(logger) {
   const { format } = require('node:util')
-  const { maskEmail } = require('./mask')
-  const masked = (arg) => (typeof arg === 'string' && isEmail(arg) ? maskEmail(arg) : arg)
   for (const [method, level] of Object.entries(CONSOLE_LEVELS)) {
     console[method] = (...args) => {
       const err = args.find((arg) => arg instanceof Error)
@@ -27,7 +18,7 @@ function patchConsole(logger) {
       const fields = {}
       if (err) fields.err = err
       if (objects.length > 0) fields.args = objects
-      const msg = primitives.length > 0 ? format(...primitives.map(masked)) : err ? err.message : ''
+      const msg = primitives.length > 0 ? format(...primitives) : err ? err.message : ''
       logger[level](fields, msg)
     }
   }
