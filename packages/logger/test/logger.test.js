@@ -181,6 +181,26 @@ test('AC-1: msg не строкой после полей — строка и в
   assert.equal(out.text.includes('tok'), false)
 })
 
+test('AC-1: один ключ context — поле записи > child > опции логгера', () => {
+  const { log, out } = logger({ context: 'api', mask: { redact: ['token'] } })
+  const child = log.child({ context: 'Child', token: 't' })
+  log.info('root')
+  child.info('child')
+  child.info({ context: 'Field' }, 'field')
+  child.child({ leadId: 5 }).info('grandchild')
+  log.info({ context: 'Field' }, 'root field')
+  child.setBindings({ context: 'Rebound' })
+  child.info('rebound')
+  const raw = out.text.split('\n').filter(Boolean)
+  for (const text of raw) assert.equal(text.split('"context":').length, 2, text)
+  assert.deepEqual(
+    out.lines.map((line) => line.context),
+    ['api', 'Child', 'Field', 'Child', 'Field', 'Rebound']
+  )
+  assert.equal(out.lines[1].token, '[REDACTED]')
+  assert.equal(out.lines[3].leadId, 5)
+})
+
 test('AC-2: объект без message в err и cause не выводит своё содержимое', () => {
   const { log, out } = logger({ mask: { email: ['email'], redact: ['token'] } })
   log.error({ err: { email: 'ivan@x.by', token: 'T' } }, 'Object thrown')

@@ -54,11 +54,13 @@ function readable(value) {
 }
 
 function pinoOptions(options = {}) {
-  const { context } = options
   return {
     level: resolveLevel(options.level),
     redact: compileMask(options.mask).pino,
-    base: context ? { context } : undefined,
+    base: undefined,
+    // context не в привязках: pino дописал бы ключ второй раз за child({ context }) и полем записи.
+    // Один ключ — ближайший: поле записи (оно перекрывает mixin) > child > опции логгера.
+    mixin: (obj, level, logger) => (logger[CONTEXT] === undefined ? {} : { context: logger[CONTEXT] }),
     timestamp: pino.stdTimeFunctions.isoTime,
     messageKey: 'msg',
     errorKey: 'err',
@@ -77,6 +79,8 @@ function pinoOptions(options = {}) {
   }
 }
 
+const CONTEXT = Symbol('vitgarden.logger.context')
+
 const SERIALIZED = Symbol('vitgarden.logger.serialized')
 
 function markSerialized(obj) {
@@ -94,7 +98,9 @@ function serializeErrOnce(err) {
 
 function createLogger(options = {}) {
   const destination = options.destination || pino.destination({ dest: 1, sync: true })
-  return sanitizeBindings(pino(pinoOptions(options), destination))
+  const logger = sanitizeBindings(pino(pinoOptions(options), destination))
+  logger[CONTEXT] = options.context || undefined
+  return logger
 }
 
 // Привязки child() и setBindings() pino пишет мимо formatters: бросающий геттер в них уронил бы
@@ -103,12 +109,24 @@ function createLogger(options = {}) {
 function sanitizeBindings(logger) {
   const { child, setBindings } = logger
   logger.child = function (bindings, options) {
-    return child.call(this, sanitize(bindings), options)
+    const { context, rest } = splitContext(bindings)
+    const created = child.call(this, rest, options)
+    if (context !== undefined) created[CONTEXT] = context
+    return created
   }
   logger.setBindings = function (bindings) {
-    return setBindings.call(this, sanitize(bindings))
+    const { context, rest } = splitContext(bindings)
+    if (context !== undefined) this[CONTEXT] = context
+    return setBindings.call(this, rest)
   }
   return logger
+}
+
+function splitContext(bindings) {
+  const clean = sanitize(bindings)
+  if (clean === null || typeof clean !== 'object' || Array.isArray(clean)) return { rest: clean }
+  const { context, ...rest } = clean
+  return { context, rest }
 }
 
 // Строка пишется без частичной маскировки и несёт unmasked: true — по нему Alloy тоже не маскирует

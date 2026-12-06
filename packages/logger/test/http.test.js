@@ -16,7 +16,7 @@ const { nestLoggerParams } = require('@vitgarden-dev/logger/nest')
 const { capture } = require('./helpers')
 
 // Уровень debug — чтобы увидеть строку /health; уровень и маска приходят опциями адаптера.
-const OPTIONS = { level: 'debug', mask: { email: ['customer.email'], redact: ['customer.token'] } }
+const OPTIONS = { context: 'api', level: 'debug', mask: { email: ['customer.email'], redact: ['customer.token'] } }
 const CUSTOMER = { email: 'ivan.petrov@gmail.com', token: 'abc', id: 5 }
 
 const decorate = (target, key, ...decorators) =>
@@ -133,6 +133,15 @@ for (const [name, start] of Object.entries(STACKS)) {
       for (const leaked of ['a@b.by', 'email=', 's3cr3t', 't0ken', 'cookie', 'headers']) {
         assert.equal(out.text.toLowerCase().includes(leaked.toLowerCase()), false, leaked)
       }
+    })
+
+    test(`${name}: context из опций — в строке один ключ context, у хендлера — свой`, async () => {
+      const { lines } = await request('/leads/7')
+      assert.equal(lines.at(-1).context, 'api')
+      const raw = out.text.split('\n').filter(Boolean)
+      for (const text of raw) assert.ok(text.split('"context":').length <= 2, text)
+      const handler = out.lines.filter((l) => l.msg === 'Lead requested').at(-1)
+      assert.equal(handler.context, 'LeadsController')
     })
 
     test(`${name}: mask из опций адаптера маскирует записи внутри запроса`, async () => {

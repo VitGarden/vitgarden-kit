@@ -8,7 +8,8 @@ Next.js — README корня vitgarden-kit, общие правила — monit
 
 Одна запись — одна JSON-строка в stdout, синхронно. Поля пакета: `level` строкой, `time` ISO UTC,
 `context`, `msg`; `err` — у ошибок. `service`, `env`, `project`, `server` сервис не пишет: это метки
-Alloy.
+Alloy. `context` в строке один: поле записи перекрывает `child({ context })`, тот — опцию логгера;
+в Nest это имя класса `Logger`.
 
 ## Уровень и маскировка задаёт сервис
 
