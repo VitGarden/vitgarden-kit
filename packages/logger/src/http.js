@@ -8,8 +8,13 @@ const pathOf = (url) => (url || '').split('?')[0]
 
 const isHealth = (path) => path === '/health' || path.startsWith('/health/')
 
+// 404 и 405 — это почти всегда сканеры (`/wp-login.php`, `/.env`, `POST /`): на warn они
+// тонут среди настоящих предупреждений. Остальные 4xx отвечает обработчик — их оставляем warn.
+const UNROUTED = new Set([404, 405])
+
 function requestLevel(path, status, err) {
   if (err || status >= 500) return 'error'
+  if (UNROUTED.has(status)) return 'debug'
   if (status >= 400) return 'warn'
   if (isHealth(path)) return 'debug'
   return 'info'

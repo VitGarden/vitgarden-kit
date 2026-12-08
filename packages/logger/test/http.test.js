@@ -174,11 +174,11 @@ for (const [name, start] of Object.entries(STACKS)) {
       assert.equal(lines[0].level, 'debug')
     })
 
-    test(`${name}: 404 — одна строка warn`, async () => {
+    test(`${name}: 404 — одна строка debug`, async () => {
       const { lines } = await request('/nope?x=1')
       assert.equal(lines.length, 1)
       assert.equal(lines[0].status, 404)
-      assert.equal(lines[0].level, 'warn')
+      assert.equal(lines[0].level, 'debug')
     })
 
     test(`${name}: requestId из x-request-id в строке запроса и в записях внутри него`, async () => {
