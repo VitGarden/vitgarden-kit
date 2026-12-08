@@ -110,3 +110,23 @@ test('AC-8: поля meta не перезаписывают time, context и msg
   assert.equal(line.msg, 'Lead saved')
   assert.equal(line.leadId, 5)
 })
+
+test('#25: 404 и 405 — debug и не видны при level: info, прочие 4xx — warn', () => {
+  const calls = `
+    log.http('GET /wp-login.php (2 ms) 404')
+    log.http('POST /api/header (1 ms) 405')
+    log.http('POST /api/leads (3 ms) 400')
+  `
+  assert.deepEqual(
+    strapi(calls, { level: 'debug' }).map(({ status, level }) => [status, level]),
+    [
+      [404, 'debug'],
+      [405, 'debug'],
+      [400, 'warn'],
+    ]
+  )
+  assert.deepEqual(
+    strapi(calls, { level: 'info' }).map(({ status }) => status),
+    [400]
+  )
+})
