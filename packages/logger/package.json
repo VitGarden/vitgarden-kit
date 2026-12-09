@@ -1,6 +1,6 @@
 {
   "name": "@vitgarden-dev/logger",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Логи VitGarden: JSON-строка в stdout и маскировка персональных данных",
   "type": "commonjs",
   "main": "./src/index.js",
