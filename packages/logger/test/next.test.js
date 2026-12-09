@@ -94,6 +94,37 @@ test('AC-11: onRequestError — error с path и method', () => {
   assert.equal(JSON.stringify(line).includes('s3cr3t'), false)
 })
 
+const ROUTER_STATE_ERROR = 'The router state header was sent but could not be parsed.'
+
+test('#28: console.error с ошибкой битого router state header — warn, обычная ошибка — error', () => {
+  const lines = nextServer(`
+    console.error(' ⨯', new Error('${ROUTER_STATE_ERROR}'))
+    console.error(' ⨯', new Error('Render failed'))
+  `).lines()
+  assert.deepEqual(
+    lines.map((l) => [l.level, l.msg, l.err.message]),
+    [
+      ['warn', ' ⨯', ROUTER_STATE_ERROR],
+      ['error', ' ⨯', 'Render failed'],
+    ]
+  )
+})
+
+test('#28: onRequestError с ошибкой битого router state header — одна строка warn', () => {
+  const lines = nextServer(`
+    onRequestError(
+      new Error('${ROUTER_STATE_ERROR}'),
+      { path: '/ru/page', method: 'GET', headers: {} },
+      { routerKind: 'App Router', routePath: '/[locale]/page', routeType: 'render' },
+    )
+  `).lines()
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0].level, 'warn')
+  assert.equal(lines[0].msg, 'Request failed')
+  assert.equal(lines[0].err.message, ROUTER_STATE_ERROR)
+  assert.equal(lines[0].routeType, 'render')
+})
+
 test('AC-11: повторный register не дублирует строки', () => {
   const lines = nextServer(
     `
