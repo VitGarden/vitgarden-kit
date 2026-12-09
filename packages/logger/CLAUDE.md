@@ -96,6 +96,10 @@ HTTP — одна строка на запрос, без тел, заголов�
 }
 ```
 
+В `/next` ошибки `console.error` и `onRequestError` (`msg` — `Request failed`) пишутся на `error`.
+Исключение — известные ошибки Next на испорченный запрос клиента, их шлют боты и сканеры: они на
+`warn`. Пока это одна — `The router state header was sent but could not be parsed.`
+
 ## Запросы LogQL
 
 ```logql

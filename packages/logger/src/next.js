@@ -6,6 +6,12 @@ const STATE = Symbol.for('vitgarden.logger.next')
 
 const CONSOLE_LEVELS = { log: 'info', info: 'info', warn: 'warn', error: 'error', debug: 'debug', trace: 'debug' }
 
+// Next бросает их на испорченный запрос клиента (так шлют боты и сканеры), а не на сбой у нас. Уровнем
+// error они заваливали бы ленту ошибок и алерты и заглушали настоящие — пишем warn.
+const CLIENT_ERROR_MESSAGES = new Set(['The router state header was sent but could not be parsed.'])
+
+const isClientError = (err) => err instanceof Error && CLIENT_ERROR_MESSAGES.has(err.message)
+
 const isNode = () => process.env.NEXT_RUNTIME === 'nodejs'
 
 function patchConsole(logger) {
@@ -19,7 +25,7 @@ function patchConsole(logger) {
       if (err) fields.err = err
       if (objects.length > 0) fields.args = objects
       const msg = primitives.length > 0 ? format(...primitives) : err ? err.message : ''
-      logger[level](fields, msg)
+      logger[level === 'error' && isClientError(err) ? 'warn' : level](fields, msg)
     }
   }
 }
@@ -55,7 +61,7 @@ function onRequestError(err, request, context) {
   if (!isNode()) return
   if (!globalThis[STATE]) register()
   const { pathOf } = require('./http')
-  globalThis[STATE].logger.error(
+  globalThis[STATE].logger[isClientError(err) ? 'warn' : 'error'](
     {
       err,
       method: request && request.method,
