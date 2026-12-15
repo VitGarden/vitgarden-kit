@@ -105,4 +105,4 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
-console.log('Доступ есть: запись в .git, origin, GitHub.')
+console.log('Доступ есть: запись в .git, чтение origin, вход в GitHub. Право на пуш не проверялось.')
