@@ -1,6 +1,6 @@
 # vitgarden-kit
 
-Общие конфиги и плагин Claude Code для проектов VitGarden.
+Общие конфиги и плагин Claude Code и Codex для проектов VitGarden.
 
 ## Claude Code
 
@@ -22,6 +22,52 @@
 и `.claude/vg-project.md` по [шаблону](plugins/vitgarden/templates/vg-project.md). Claude Code
 предложит поставить плагин при первом запуске в проекте; вручную —
 `/plugin install vitgarden@vitgarden`.
+
+## Codex
+
+Тот же плагин и те же команды. **В живом Codex это ещё не проверялось**: подключение собрано
+по [документации](https://developers.openai.com/codex/plugins), расхождения с ней — в задачу.
+
+1. Подключи marketplace:
+
+   ```sh
+   codex plugin marketplace add VitGarden/vitgarden-kit
+   ```
+
+2. Поставь плагин: в `codex` введи `/plugins`, открой вкладку VitGarden и установи `vitgarden`.
+   Начни новую сессию.
+3. Войди в GitHub CLI: `gh auth login`. Команды ходят в GitHub через `gh`, MCP не нужен.
+4. Открой песочнице сеть и `.git` — по умолчанию Codex закрывает и то и другое, а команды
+   коммитят и пушат. В `~/.codex/config.toml`:
+
+   ```toml
+   default_permissions = "vitgarden"
+
+   [permissions.vitgarden]
+   extends = ":workspace"
+
+   [permissions.vitgarden.workspace_roots]
+   "/абсолютный/путь/к/проекту" = true
+
+   [permissions.vitgarden.filesystem.":workspace_roots"]
+   ".git" = "write"
+
+   [permissions.vitgarden.network]
+   enabled = true
+   ```
+
+   Убери оттуда же `sandbox_mode` и `[sandbox_workspace_write]`: с профилем они не сочетаются.
+   Каждая команда начинает с проверки доступа и, если его не хватает, печатает этот блок
+   с путём проекта и останавливается.
+
+Команды вызываются через `$`: `$vg-issue-create` → `$vg-issue-plan 457` → `$vg-issue-develop 457`,
+выпуск — `$vg-release-cut`. Набери `$vg` и выбери из списка: Codex может показать имя
+с префиксом плагина. Справка — `$vg-issue-plan --help`.
+
+В проекте нужен тот же `.claude/vg-project.md`, что и для Claude Code. Состояние задачи лежит
+в GitHub и git, поэтому начатое в одном инструменте продолжается в другом.
+
+Обновление — `codex plugin marketplace upgrade vitgarden` и новая сессия.
 
 ## Выпуск
 

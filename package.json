@@ -6,7 +6,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test",
+    "test": "node --test test/*.test.js && pnpm -r test",
     "changeset": "changeset",
     "release": "changeset publish"
   },
@@ -19,7 +19,8 @@
     "eslint": "^9.39.0",
     "prettier": "^3.10.1",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "yaml": "^2.9.1"
   },
   "packageManager": "pnpm@11.28.6"
 }
