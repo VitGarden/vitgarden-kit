@@ -1,7 +1,7 @@
 # vitgarden-kit
 
 Общее для проектов VitGarden: конфиги линтеров npm-пакетами `@vitgarden-dev/*` и плагин
-Claude Code `vitgarden` с workflow-командами задач. Сюда же придут общие GitHub actions.
+`vitgarden` для Claude Code и Codex с workflow-командами задач. Сюда же придут общие GitHub actions.
 
 ## Почему так
 
@@ -23,7 +23,7 @@ Claude Code `vitgarden` с workflow-командами задач. Сюда же
 - **CI на `ubuntu-latest`, не на раннере организации:** у публичного репо PR из форка
   выполнил бы чужой код на общем раннере.
 
-## Плагин Claude Code
+## Плагин
 
 - **Репозиторий — marketplace** (`.claude-plugin/marketplace.json`), плагин — `plugins/vitgarden`.
   Проекты подключают его через `.claude/settings.json`, у себя держат только
@@ -32,9 +32,16 @@ Claude Code `vitgarden` с workflow-командами задач. Сюда же
   заголовкам: переименовал раздел в шаблоне — поправь ссылки и все проекты.
 - **Скиллы и агенты зовутся с префиксом плагина**: `vitgarden:vg-verify`,
   `subagent_type: vitgarden:vg-executor`. Без префикса Claude их не найдёт.
-- **Каждая правка плагина поднимает `version` в `plugin.json`**: Claude Code обновляет
-  установленный плагин, только когда версия сменилась.
-- Проверка: `claude plugin validate .` и `claude plugin validate plugins/vitgarden`.
+- **Каждая правка плагина поднимает `version` в обоих манифестах** — `.claude-plugin/plugin.json`
+  и `plugin.json` (Codex): Claude Code обновляет установленный плагин, только когда версия сменилась.
+- **Тексты общие для Claude Code и Codex**, написаны словами Claude Code. Отличия Codex — только
+  в `plugins/vitgarden/references/codex.md`: назвал в скилле новый инструмент — добавь туда замену.
+  Вторых копий текстов не заводим: разойдутся.
+- **Команды — тоже скиллы**, но с выключенным автозапуском: `disable-model-invocation` для
+  Claude Code и `agents/openai.yaml` для Codex. Шапка — строгий YAML: Codex не примет
+  двоеточие в описании без кавычек.
+- Проверка: `pnpm test` (`test/` в корне), `claude plugin validate .` и
+  `claude plugin validate plugins/vitgarden`.
 
 ## Изменения и релиз
 
